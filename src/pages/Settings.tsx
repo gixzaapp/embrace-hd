@@ -35,11 +35,7 @@ function deleteAccountSubscriptionWarning(): string {
 }
 
 const Settings: React.FC = () => {
-  const {
-    shouldShowAds,
-    isSubscribed,
-    showUnlockPremium,
-  } = useTrial();
+  const { shouldShowAds, isSubscribed } = useTrial();
   const { user, logout, deleteAccount } = useAuth();
   const [statusLengthSec, setStatusLengthSec] = useState<StatusLengthSec>(
     getPreferredStatusLength
@@ -137,14 +133,12 @@ const Settings: React.FC = () => {
             </p>
           </section>
 
-          {showUnlockPremium ? (
-            <section className="settings-section">
-              <h3 className="settings-section-title font-label-sm">
-                {isSubscribed ? 'Subscription' : 'Unlock Premium'}
-              </h3>
-              <SubscriptionPlans forceShow />
-            </section>
-          ) : null}
+          <section className="settings-section">
+            <h3 className="settings-section-title font-label-sm">
+              {isSubscribed ? 'Subscription' : 'Unlock Premium'}
+            </h3>
+            <SubscriptionPlans forceShow />
+          </section>
 
           <section className="settings-section">
             <h3 className="settings-section-title font-label-sm">About EmbraceHD</h3>

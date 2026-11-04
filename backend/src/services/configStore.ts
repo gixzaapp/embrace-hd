@@ -18,7 +18,7 @@ const DEFAULT_CONFIG: AppConfig = {
     imageToVideo: false,
     nativeWatermark: false,
     showLogout: true,
-    showUnlockPremium: false,
+    showUnlockPremium: true,
     /** New servers advertise Edit-recipe Convert support for clients. */
     editRecipe: true,
     /** In-app preview of the converted video, in addition to WhatsApp. */
@@ -70,7 +70,12 @@ export async function getAppConfig(): Promise<AppConfig> {
     ...DEFAULT_CONFIG,
     ...stored,
     products: { ...DEFAULT_CONFIG.products, ...stored.products },
-    featureFlags: { ...DEFAULT_CONFIG.featureFlags, ...stored.featureFlags },
+    featureFlags: {
+      ...DEFAULT_CONFIG.featureFlags,
+      ...stored.featureFlags,
+      // Always offer Premium (App Review + IAP). Stored false must not hide it.
+      showUnlockPremium: true,
+    },
   });
 }
 
