@@ -22,6 +22,18 @@ import './Settings.css';
 
 const FALLBACK_VERSION = packageJson.version || '1.0.0';
 
+function deleteAccountSubscriptionWarning(): string {
+  const base =
+    'This permanently deletes your Embrace HD account and the data stored for it, then signs you out. This cannot be undone.';
+  if (Capacitor.getPlatform() === 'ios') {
+    return `${base} An App Store subscription is not cancelled here.`;
+  }
+  if (Capacitor.getPlatform() === 'android') {
+    return `${base} A Google Play subscription is not cancelled here.`;
+  }
+  return `${base} A store subscription is not cancelled here.`;
+}
+
 const Settings: React.FC = () => {
   const {
     shouldShowAds,
@@ -168,7 +180,7 @@ const Settings: React.FC = () => {
         <IonAlert
           isOpen={confirmDelete}
           header="Delete account?"
-          message="This permanently deletes your Embrace HD account and the data stored for it, then signs you out. This cannot be undone. An App Store or Google Play subscription is not cancelled here."
+          message={deleteAccountSubscriptionWarning()}
           buttons={[
             { text: 'Cancel', role: 'cancel' },
             { text: 'Continue', role: 'destructive' },

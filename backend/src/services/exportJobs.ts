@@ -12,6 +12,7 @@ import {
   type ExportPresetChoice,
   type X264EncodePreset,
 } from './exportVideo.js';
+import { isAppReviewPhone } from './appReview.js';
 import { deliverExportVideoToWhatsApp } from './whatsappMedia.js';
 import { pullGatewayVideo } from './uploadGateway.js';
 import { getAppConfig } from './configStore.js';
@@ -20,6 +21,13 @@ import {
   type AuthUser,
 } from './userStore.js';
 import type { EditRecipe } from './editRecipe.js';
+
+function canStartExportWithoutWhatsAppWindow(user: AuthUser): boolean {
+  return (
+    isAppReviewPhone(user.phoneE164) ||
+    isConversationWindowOpen(user.lastInboundWhatsAppAt)
+  );
+}
 
 export type ExportJobStatus = 'queued' | 'processing' | 'done' | 'failed';
 
@@ -280,7 +288,7 @@ export async function enqueueExportJob(options: {
   musicPath?: string;
   user: AuthUser;
 }): Promise<ExportJob> {
-  if (!isConversationWindowOpen(options.user.lastInboundWhatsAppAt)) {
+  if (!canStartExportWithoutWhatsAppWindow(options.user)) {
     throw new Error(
       'WhatsApp chat window is closed — message the business number, then try again'
     );
@@ -325,7 +333,7 @@ export async function enqueueRemoteExportJob(options: {
   editRecipe?: EditRecipe;
   user: AuthUser;
 }): Promise<ExportJob> {
-  if (!isConversationWindowOpen(options.user.lastInboundWhatsAppAt)) {
+  if (!canStartExportWithoutWhatsAppWindow(options.user)) {
     throw new Error(
       'WhatsApp chat window is closed — message the business number, then try again'
     );
@@ -410,10 +418,15 @@ async function runExportJob(
     job.preset = resolvedPreset;
 
     let totalBytes = 0;
+    const skipWhatsApp = isAppReviewPhone(phoneE164);
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
       outputPaths.push(part.outputPath);
       totalBytes += part.sizeBytes;
+
+      if (skipWhatsApp) {
+        continue;
+      }
 
       const lengthLabel = Math.round(part.lengthSec ?? job.statusLengthSec);
       const caption =
@@ -433,8 +446,15 @@ async function runExportJob(
       }
     }
 
+    if (skipWhatsApp) {
+      console.info(
+        `[ExportJob] App Review phone — skipped WhatsApp send, kept preview ${job.jobId}`
+      );
+    }
+
     job.status = 'done';
     job.filename = parts.map((p) => p.filename).join(',');
+    // Keep whatsapp so iOS clients still open the in-app preview modal.
     job.deliveredVia = 'whatsapp';
     job.downloadPath = undefined;
     job.sizeBytes = totalBytes;

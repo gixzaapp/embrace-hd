@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { isAppReviewPhone } from './appReview.js';
 import {
   CONVERSATION_WINDOW_MS,
   isConversationWindowOpen,
@@ -29,11 +30,15 @@ export function getBusinessPhoneE164(): string | null {
 
 export function conversationWindowStatus(user: AuthUser): ConversationWindowStatus {
   const last = user.lastInboundWhatsAppAt ?? null;
-  const open = isConversationWindowOpen(last);
+  // App Review demo accounts must Convert without WhatsApp activation.
+  const open =
+    isAppReviewPhone(user.phoneE164) || isConversationWindowOpen(last);
   const expiresAt =
     open && last
       ? new Date(new Date(last).getTime() + CONVERSATION_WINDOW_MS).toISOString()
-      : null;
+      : open && isAppReviewPhone(user.phoneE164)
+        ? new Date(Date.now() + CONVERSATION_WINDOW_MS).toISOString()
+        : null;
 
   return {
     open,

@@ -2,25 +2,12 @@ import { createHash, randomInt } from 'node:crypto';
 import { env } from '../config/env.js';
 import type { OtpRecord } from '../types.js';
 import { otpsRepo } from '../storage/repositories.js';
+import { isAppReviewPhone } from './appReview.js';
 import { redactPhone } from './whatsappOtp.js';
 
 export type { OtpRecord };
 
 const MAX_ATTEMPTS = 5;
-
-/** +44 7733198767 and +44 07733198767 both become 447733198767. */
-function canonicalPhoneDigits(phone: string): string {
-  let digits = phone.replace(/\D/g, '');
-  if (digits.startsWith('440')) digits = `44${digits.slice(3)}`;
-  return digits;
-}
-
-function isReviewTestPhone(phoneE164: string): boolean {
-  const target = canonicalPhoneDigits(phoneE164);
-  return env.authTestOtpPhones.some(
-    (allowed) => canonicalPhoneDigits(allowed) === target
-  );
-}
 
 function hashCode(code: string): string {
   return createHash('sha256').update(code).digest('hex');
@@ -70,7 +57,7 @@ export async function verifyOtp(
   if (
     env.authTestOtp &&
     code.trim() === env.authTestOtp &&
-    isReviewTestPhone(phoneE164)
+    isAppReviewPhone(phoneE164)
   ) {
     if (record) {
       await otpsRepo.delete(phoneE164);
