@@ -1,6 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { IonButton, IonSpinner, IonText } from '@ionic/react';
-import { SUBSCRIPTION_PLANS, type SubscriptionPlanId } from '../core/subscription';
+import {
+  LEGAL_URLS,
+  SUBSCRIPTION_PLANS,
+  type SubscriptionPlanId,
+} from '../core/subscription';
 import { purchaseManager } from '../services/purchaseManager';
 import { useTrial } from './TrialProvider';
 import './SubscriptionPlans.css';
@@ -12,10 +17,38 @@ type SubscriptionPlansProps = {
   forceShow?: boolean;
 };
 
+function openLegalUrl(url: string, event: MouseEvent<HTMLAnchorElement>) {
+  event.preventDefault();
+  // Capacitor opens https in the system browser; keep href for accessibility/review.
+  window.open(url, '_blank', Capacitor.isNativePlatform() ? undefined : 'noopener,noreferrer');
+}
+
 export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow }) => {
   const { premiumUnlocked, isSubscribed, refresh } = useTrial();
   const [busyPlan, setBusyPlan] = useState<SubscriptionPlanId | 'restore' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [prices, setPrices] = useState<Partial<Record<SubscriptionPlanId, string>>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const plans = await purchaseManager.getAvailablePlans();
+        if (cancelled) return;
+        const next: Partial<Record<SubscriptionPlanId, string>> = {};
+        for (const planId of PLAN_ORDER) {
+          const price = plans[planId]?.product?.priceString;
+          if (price) next[planId] = price;
+        }
+        setPrices(next);
+      } catch {
+        // Keep fallback labels from SUBSCRIPTION_PLANS
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (!forceShow && isSubscribed) {
     return null;
@@ -48,24 +81,42 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
       <IonText>
         <p className="subscription-plans-title">Unlock Premium</p>
         <p className="subscription-plans-sub">
-          Monthly, yearly, or optional lifetime — HD WhatsApp Status without limits.
+          Embrace HD Premium unlocks HD WhatsApp Status convert without limits.
+          Monthly and Yearly auto-renew unless cancelled in your Apple ID
+          subscriptions. Lifetime is a one-time purchase.
         </p>
       </IonText>
 
       <div className="subscription-plans-actions">
         {PLAN_ORDER.map((planId) => {
           const plan = SUBSCRIPTION_PLANS[planId];
+          const price = prices[planId] ?? plan.fallbackPrice;
+          const priceLine = `${price} ${plan.priceUnit}`;
           return (
-            <IonButton
-              key={planId}
-              expand="block"
-              fill={planId === 'yearly' ? 'solid' : 'outline'}
-              disabled={busyPlan !== null}
-              onClick={() => run(() => purchaseManager.purchasePlan(planId), planId)}
-            >
-              {busyPlan === planId ? <IonSpinner name="crescent" /> : plan.label}
-              {plan.optional ? ' (optional)' : ''}
-            </IonButton>
+            <div key={planId} className="subscription-plan-row">
+              <div className="subscription-plan-copy">
+                <p className="subscription-plan-name">{plan.label}</p>
+                <p className="subscription-plan-meta">
+                  Length: {plan.length}
+                  {plan.autoRenewing ? ' · Auto-renewable' : ''}
+                </p>
+                <p className="subscription-plan-price">Price: {priceLine}</p>
+              </div>
+              <IonButton
+                expand="block"
+                fill={planId === 'yearly' ? 'solid' : 'outline'}
+                disabled={busyPlan !== null}
+                onClick={() => run(() => purchaseManager.purchasePlan(planId), planId)}
+              >
+                {busyPlan === planId ? (
+                  <IonSpinner name="crescent" />
+                ) : plan.autoRenewing ? (
+                  `Subscribe — ${plan.label}`
+                ) : (
+                  `Buy — ${plan.label}`
+                )}
+              </IonButton>
+            </div>
           );
         })}
 
@@ -78,6 +129,26 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
           {busyPlan === 'restore' ? <IonSpinner name="crescent" /> : 'Restore purchases'}
         </IonButton>
       </div>
+
+      <p className="subscription-plans-legal">
+        <a
+          href={LEGAL_URLS.privacyPolicy}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => openLegalUrl(LEGAL_URLS.privacyPolicy, event)}
+        >
+          Privacy Policy
+        </a>
+        <span aria-hidden="true"> · </span>
+        <a
+          href={LEGAL_URLS.termsOfUse}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => openLegalUrl(LEGAL_URLS.termsOfUse, event)}
+        >
+          Terms of Use (EULA)
+        </a>
+      </p>
 
       {error ? (
         <IonText color="danger">

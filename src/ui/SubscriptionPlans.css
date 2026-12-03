@@ -24,13 +24,60 @@
 .subscription-plans-actions {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.subscription-plan-row {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  padding: 12px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.subscription-plan-row:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.subscription-plan-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.subscription-plan-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--eh-on-surface);
+}
+
+.subscription-plan-meta,
+.subscription-plan-price {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--eh-on-surface-variant);
 }
 
 .subscription-plans-actions ion-button {
   --border-radius: 12px;
   font-weight: 600;
   text-transform: none;
+}
+
+.subscription-plans-legal {
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--eh-on-surface-variant);
+}
+
+.subscription-plans-legal a {
+  color: var(--eh-primary, #7dd3fc);
+  text-decoration: underline;
 }
 
 .subscription-plans-error {

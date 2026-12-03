@@ -14,24 +14,54 @@ export const SUBSCRIPTION_PRODUCT_IDS = {
   lifetime: 'embrace_hd_lifetime',
 } as const satisfies Record<SubscriptionPlanId, string>;
 
+/** Public legal pages required in the iOS subscription purchase UI (ASC 3.1.2). */
+export const LEGAL_URLS = {
+  privacyPolicy: 'https://embraceapp.co.uk/privacy.html',
+  termsOfUse: 'https://embraceapp.co.uk/terms.html',
+} as const;
+
 export const SUBSCRIPTION_PLANS: Record<
   SubscriptionPlanId,
-  { id: SubscriptionPlanId; label: string; productId: string; optional?: boolean }
+  {
+    id: SubscriptionPlanId;
+    /** Match App Store Connect IAP Display Name */
+    label: string;
+    length: string;
+    /** Shown with price, e.g. "per month" / "per year" (ASC 3.1.2 price per unit) */
+    priceUnit: string;
+    /** Fallback when StoreKit / RevenueCat price is not loaded yet */
+    fallbackPrice: string;
+    productId: string;
+    autoRenewing: boolean;
+    optional?: boolean;
+  }
 > = {
   monthly: {
     id: 'monthly',
-    label: 'Monthly',
+    label: 'Embrace HD Monthly',
+    length: '1 month',
+    priceUnit: 'per month',
+    fallbackPrice: '$3.99',
     productId: SUBSCRIPTION_PRODUCT_IDS.monthly,
+    autoRenewing: true,
   },
   yearly: {
     id: 'yearly',
-    label: 'Yearly',
+    label: 'Embrace HD Yearly',
+    length: '1 year',
+    priceUnit: 'per year',
+    fallbackPrice: '$29.99',
     productId: SUBSCRIPTION_PRODUCT_IDS.yearly,
+    autoRenewing: true,
   },
   lifetime: {
     id: 'lifetime',
-    label: 'Lifetime',
+    label: 'Embrace HD Lifetime',
+    length: 'One-time purchase',
+    priceUnit: 'one-time',
+    fallbackPrice: 'See App Store price',
     productId: SUBSCRIPTION_PRODUCT_IDS.lifetime,
+    autoRenewing: false,
     optional: true,
   },
 };
