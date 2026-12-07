@@ -249,6 +249,7 @@ exportRouter.post('/', requireAuth, (req, res, next) => {
         });
       } catch (enqueueErr) {
         cleanupUploads();
+        if (enqueueErr instanceof HttpError) throw enqueueErr;
         const message =
           enqueueErr instanceof Error ? enqueueErr.message : 'Could not start export';
         throw new HttpError(400, message);
@@ -319,6 +320,7 @@ exportRouter.post('/remote', requireAuth, async (req, res, next) => {
         supportsEditRecipe: true,
       });
     } catch (enqueueErr) {
+      if (enqueueErr instanceof HttpError) throw enqueueErr;
       const message =
         enqueueErr instanceof Error ? enqueueErr.message : 'Could not start export';
       throw new HttpError(400, message);

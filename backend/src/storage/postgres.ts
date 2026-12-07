@@ -94,6 +94,13 @@ CREATE TABLE IF NOT EXISTS otp_request_log (
 );
 CREATE INDEX IF NOT EXISTS otp_request_log_lookup_time_idx
   ON otp_request_log (phone_lookup, requested_at DESC);
+
+CREATE TABLE IF NOT EXISTS export_daily_quota (
+  user_id       UUID NOT NULL,
+  day_utc       DATE NOT NULL,
+  convert_count INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day_utc)
+);
 `;
 
 export function getPool(): pg.Pool {
@@ -171,6 +178,15 @@ export async function migratePostgres(): Promise<void> {
   await query(`
     CREATE INDEX IF NOT EXISTS otp_request_log_lookup_time_idx
       ON otp_request_log (phone_lookup, requested_at DESC)
+  `);
+
+  await query(`
+    CREATE TABLE IF NOT EXISTS export_daily_quota (
+      user_id       UUID NOT NULL,
+      day_utc       DATE NOT NULL,
+      convert_count INT NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, day_utc)
+    )
   `);
   // Table may have been created by superuser — ensure app role can use it
   const role = env.dbUser.replace(/[^a-zA-Z0-9_]/g, '');

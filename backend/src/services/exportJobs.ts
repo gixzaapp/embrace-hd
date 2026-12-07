@@ -16,6 +16,7 @@ import { isAppReviewPhone } from './appReview.js';
 import { deliverExportVideoToWhatsApp } from './whatsappMedia.js';
 import { pullGatewayVideo } from './uploadGateway.js';
 import { getAppConfig } from './configStore.js';
+import { assertExportQuota } from './exportQuota.js';
 import {
   isConversationWindowOpen,
   type AuthUser,
@@ -293,6 +294,7 @@ export async function enqueueExportJob(options: {
       'WhatsApp chat window is closed — message the business number, then try again'
     );
   }
+  await assertExportQuota(options.user);
 
   const now = new Date().toISOString();
   const job: ExportJob = {
@@ -338,6 +340,7 @@ export async function enqueueRemoteExportJob(options: {
       'WhatsApp chat window is closed — message the business number, then try again'
     );
   }
+  await assertExportQuota(options.user);
 
   const now = new Date().toISOString();
   const job: ExportJob = {
