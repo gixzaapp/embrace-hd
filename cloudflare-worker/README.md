@@ -62,14 +62,15 @@ Select-String -Path dist\assets\*.js -Pattern "upload.embraceapp.co.uk" -SimpleM
 1. App `PUT /upload` → Worker streams body into R2  
 2. Worker `POST {HETZNER}/v1/export/remote`  
 3. App polls `{HETZNER}/v1/export/jobs/:jobId`  
-4. Hetzner `GET {WORKER}/videos/:fileName` with `X-Internal-Secret`
+4. Hetzner `GET {WORKER}/videos/:fileName` with `X-Internal-Secret`  
+5. Hetzner `DELETE {WORKER}/videos/:fileName` with `X-Internal-Secret` (drops R2 after pull)
 
 ### Large files (chunked / R2 multipart)
 
 1. `POST /upload/init` → `{ fileName, uploadId }`  
 2. `PUT /upload/part?fileName=&uploadId=&partNumber=` (~16 MB chunks)  
 3. `POST /upload/complete` → assemble in R2 → notify Hetzner  
-4. Same poll / pull as above  
+4. Same poll / pull / delete as above  
 
 `POST /upload/abort` cancels an in-progress multipart upload.
 

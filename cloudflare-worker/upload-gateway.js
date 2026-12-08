@@ -7,6 +7,7 @@
  * 2. Worker POSTs /v1/export/remote on Hetzner with downloadUrl + options
  * 3. App polls Hetzner GET /v1/export/jobs/:jobId
  * 4. Hetzner GET /videos/:fileName (X-Internal-Secret) to pull the file
+ * 5. Hetzner DELETE /videos/:fileName (X-Internal-Secret) after a successful pull
  *
  * Wrangler bindings / vars:
  *   VIDEOS                  R2 bucket
@@ -57,6 +58,9 @@ export default {
     const match = url.pathname.match(/^\/videos\/([^/]+)$/);
     if (match && request.method === 'GET') {
       return handleFetch(match[1], request, env);
+    }
+    if (match && request.method === 'DELETE') {
+      return handleDelete(match[1], request, env);
     }
 
     return withCors(new Response('Not found', { status: 404 }));
@@ -495,4 +499,26 @@ async function handleFetch(fileName, request, env) {
   headers.set('Cache-Control', 'private, no-store');
 
   return new Response(object.body, { headers });
+}
+
+/** Hetzner calls this after a successful pull so R2 does not keep source videos. */
+async function handleDelete(fileName, request, env) {
+  const secret = request.headers.get('X-Internal-Secret');
+  if (secret !== env.WORKER_HETZNER_SECRET) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  if (!SAFE_FILE.test(fileName)) {
+    return new Response('Not found', { status: 404 });
+  }
+
+  try {
+    await env.VIDEOS.delete(fileName);
+  } catch (err) {
+    console.error('R2 delete failed for', fileName, err);
+    return new Response('Delete failed', { status: 502 });
+  }
+
+  console.info('R2 deleted', fileName);
+  return new Response(null, { status: 204 });
 }

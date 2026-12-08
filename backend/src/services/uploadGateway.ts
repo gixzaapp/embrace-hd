@@ -98,5 +98,41 @@ export async function pullGatewayVideo(options: {
   console.info(
     `[Export] pulled ${options.fileName} from gateway (${stat.size} bytes)`
   );
+
+  // Drop R2 copy as soon as Hetzner has the bytes — do not wait for encode.
+  await deleteGatewayVideo(options.fileName).catch((err) => {
+    console.warn('[Export] gateway R2 delete failed', options.fileName, err);
+  });
+
   return destPath;
+}
+
+/**
+ * Ask the Cloudflare worker to delete an R2 object after a successful pull.
+ */
+export async function deleteGatewayVideo(fileName: string): Promise<void> {
+  if (!SAFE_GATEWAY_FILE.test(fileName)) {
+    throw new Error('Invalid fileName');
+  }
+  if (!env.workerHetznerSecret || !env.uploadGatewayPublicUrl) {
+    throw new Error('Upload gateway is not configured');
+  }
+
+  const base = env.uploadGatewayPublicUrl.replace(/\/$/, '');
+  const res = await fetch(`${base}/videos/${encodeURIComponent(fileName)}`, {
+    method: 'DELETE',
+    headers: {
+      'X-Internal-Secret': env.workerHetznerSecret,
+    },
+  });
+
+  if (res.status === 204 || res.status === 404) {
+    console.info(`[Export] gateway R2 delete ${fileName} (${res.status})`);
+    return;
+  }
+
+  const text = await res.text().catch(() => '');
+  throw new Error(
+    `Gateway delete failed (${res.status})${text ? `: ${text.slice(0, 200)}` : ''}`
+  );
 }
