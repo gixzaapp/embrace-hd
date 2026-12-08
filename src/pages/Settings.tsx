@@ -36,7 +36,12 @@ function deleteAccountSubscriptionWarning(): string {
 
 const Settings: React.FC = () => {
   const { shouldShowAds, isSubscribed } = useTrial();
-  const { user, logout, deleteAccount } = useAuth();
+  const { user, isAuthenticated, isGuest, logout, deleteAccount } = useAuth();
+  const accountName =
+    isAuthenticated && !isGuest && user?.name?.trim()
+      ? user.name.trim()
+      : 'Guest';
+  const showAccountActions = isAuthenticated && !isGuest;
   const [statusLengthSec, setStatusLengthSec] = useState<StatusLengthSec>(
     getPreferredStatusLength
   );
@@ -95,20 +100,22 @@ const Settings: React.FC = () => {
           <section className="settings-section">
             <h3 className="settings-section-title font-label-sm">Account</h3>
             <div className="settings-account">
-              {user?.name ? (
-                <p className="settings-account-name">{user.name}</p>
+              <p className="settings-account-name">{accountName}</p>
+              {showAccountActions ? (
+                <p className="settings-account-phone">{user?.phoneE164 ?? '—'}</p>
               ) : null}
-              <p className="settings-account-phone">{user?.phoneE164 ?? '—'}</p>
-              <IonButton
-                expand="block"
-                fill="outline"
-                color="medium"
-                className="settings-logout-btn"
-                disabled={loggingOut || deleting}
-                onClick={() => void handleLogout()}
-              >
-                {loggingOut ? 'Signing out…' : 'Sign out'}
-              </IonButton>
+              {showAccountActions ? (
+                <IonButton
+                  expand="block"
+                  fill="outline"
+                  color="medium"
+                  className="settings-logout-btn"
+                  disabled={loggingOut || deleting}
+                  onClick={() => void handleLogout()}
+                >
+                  {loggingOut ? 'Signing out…' : 'Sign out'}
+                </IonButton>
+              ) : null}
             </div>
           </section>
 
@@ -153,22 +160,24 @@ const Settings: React.FC = () => {
             </div>
           </section>
 
-          <section className="settings-section">
-            <h3 className="settings-section-title font-label-sm">Danger zone</h3>
-            <IonButton
-              expand="block"
-              fill="clear"
-              color="danger"
-              className="settings-delete-btn"
-              disabled={deleting || loggingOut}
-              onClick={() => setConfirmDelete(true)}
-            >
-              {deleting ? 'Deleting account…' : 'Delete account'}
-            </IonButton>
-            <p className="settings-hint settings-hint--tight">
-              Permanently deletes this account and signs you out.
-            </p>
-          </section>
+          {showAccountActions ? (
+            <section className="settings-section">
+              <h3 className="settings-section-title font-label-sm">Danger zone</h3>
+              <IonButton
+                expand="block"
+                fill="clear"
+                color="danger"
+                className="settings-delete-btn"
+                disabled={deleting || loggingOut}
+                onClick={() => setConfirmDelete(true)}
+              >
+                {deleting ? 'Deleting account…' : 'Delete account'}
+              </IonButton>
+              <p className="settings-hint settings-hint--tight">
+                Permanently deletes this account and signs you out.
+              </p>
+            </section>
+          ) : null}
         </div>
 
         <IonAlert

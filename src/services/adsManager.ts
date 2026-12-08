@@ -121,9 +121,8 @@ export class AdsManager {
   }
 
   /**
-   * Full-screen interstitial during convert. Does not stop upload/progress —
-   * call this without awaiting the convert job. Returns when the ad is dismissed
-   * (or if it fails to show).
+   * Full-screen interstitial after convert finishes (before the result UI).
+   * Do not show mid-upload — AdMob dismiss can click-through onto Close and wipe the job UI.
    */
   async showConvertInterstitial(): Promise<boolean> {
     await this.initialize();

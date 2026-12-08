@@ -22,6 +22,26 @@ export function normalizePhoneE164(input: string): string | null {
   return `+${only}`;
 }
 
+/** Reserved +999… range for guest (no WhatsApp) accounts. */
+export function isGuestPhoneE164(phoneE164: string): boolean {
+  return phoneE164.startsWith('+999');
+}
+
+/**
+ * Stable synthetic E.164 from device id so reinstall can reclaim the same guest row
+ * when the same deviceId is restored.
+ */
+export function guestPhoneFromDeviceId(deviceId: string): string {
+  const hex = phoneLookupHash(deviceId.trim() || 'guest').replace(/[^0-9a-f]/gi, '');
+  let digits = '';
+  for (const ch of hex) {
+    digits += String(Number.parseInt(ch, 16) % 10);
+    if (digits.length >= 10) break;
+  }
+  while (digits.length < 10) digits += '0';
+  return `+999${digits.slice(0, 10)}`;
+}
+
 export async function findUserByPhone(phoneE164: string): Promise<AuthUser | null> {
   return usersRepo.findByPhone(phoneE164);
 }
@@ -152,6 +172,7 @@ export function publicUser(user: AuthUser) {
     id: user.id,
     phoneE164: user.phoneE164,
     name: user.name ?? null,
+    isGuest: isGuestPhoneE164(user.phoneE164),
     createdAt: user.createdAt,
   };
 }

@@ -41,7 +41,7 @@ export const SUBSCRIPTION_PLANS: Record<
     label: 'Embrace HD Monthly',
     length: '1 month',
     priceUnit: 'per month',
-    fallbackPrice: '$3.99',
+    fallbackPrice: '$4.99',
     productId: SUBSCRIPTION_PRODUCT_IDS.monthly,
     autoRenewing: true,
   },
@@ -50,7 +50,7 @@ export const SUBSCRIPTION_PLANS: Record<
     label: 'Embrace HD Yearly',
     length: '1 year',
     priceUnit: 'per year',
-    fallbackPrice: '$29.99',
+    fallbackPrice: '$39.99',
     productId: SUBSCRIPTION_PRODUCT_IDS.yearly,
     autoRenewing: true,
   },
@@ -59,7 +59,7 @@ export const SUBSCRIPTION_PLANS: Record<
     label: 'Embrace HD Lifetime',
     length: 'One-time purchase',
     priceUnit: 'one-time',
-    fallbackPrice: 'See App Store price',
+    fallbackPrice: '$99.99',
     productId: SUBSCRIPTION_PRODUCT_IDS.lifetime,
     autoRenewing: false,
     optional: true,
@@ -74,6 +74,22 @@ export type SubscriptionStatus = {
   expirationDate: string | null;
   willRenew: boolean;
 };
+
+/**
+ * Match store / RevenueCat product ids.
+ * Google Play Billing 5+ often reports `productId:basePlanId` (e.g. embrace_hd_monthly:monthly).
+ */
+export function matchSubscriptionPlanId(
+  productIdentifier: string,
+  products: Record<SubscriptionPlanId, string> = SUBSCRIPTION_PRODUCT_IDS
+): SubscriptionPlanId | null {
+  const raw = productIdentifier.trim();
+  if (!raw) return null;
+  const base = raw.split(':')[0] ?? raw;
+  const entries = Object.entries(products) as [SubscriptionPlanId, string][];
+  const exact = entries.find(([, id]) => id === raw || id === base);
+  return exact?.[0] ?? null;
+}
 
 export function getRevenueCatApiKey(platform: string): string {
   const apple =

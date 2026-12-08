@@ -12,8 +12,7 @@ export type WhatsAppDeliveredModalProps = {
 };
 
 /**
- * Shown after backend convert. With preview files, plays the copy in the app
- * and offers Save. WhatsApp delivery is unchanged either way.
+ * Shown after backend convert. Plays the in-app HD copy and offers Save.
  */
 export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
   open,
@@ -53,7 +52,7 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
         aria-modal="true"
         aria-labelledby="wa-delivered-title"
       >
-        <p className="wa-delivered-eyebrow">{hasPreview ? 'Preview' : 'Ready'}</p>
+        <p className="wa-delivered-eyebrow">{hasPreview ? 'Ready' : 'Sent'}</p>
         <h2 id="wa-delivered-title" className="wa-delivered-title">
           {hasPreview ? 'Your HD video is ready' : 'Check your WhatsApp'}
         </h2>

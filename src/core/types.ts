@@ -28,14 +28,14 @@ export type RenderJob = {
   status: RenderJobStatus;
   progress: number;
   outputUri?: string;
-  /** Backend sent the file on WhatsApp instead of returning a local file */
+  /** whatsapp = Cloud API send; file = in-app local copy */
   deliveredVia?: 'whatsapp' | 'file';
   error?: string;
   /** @deprecated Watermark burn-in removed; kept optional for old callers */
   watermarkApplied?: boolean;
   /** Backend could not apply crop/trim/sound (older server) — converted original. */
   editsDropped?: boolean;
-  /** Local copies downloaded for in-app preview (WhatsApp delivery still happened). */
+  /** Local copies of the converted MP4 for in-app play/save. */
   previewLocalUris?: string[];
 };
 

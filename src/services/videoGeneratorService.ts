@@ -115,7 +115,7 @@ export class VideoGeneratorService {
 
   /**
    * Export selected media to WhatsApp-ready HD.
-   * With backend enabled: converts on server and delivers via WhatsApp (no local file).
+   * With backend enabled: converts on server; delivers in-app (and WhatsApp only if enabled).
    * Offline / local mode: encodes on device and saves to gallery.
    */
   async generate(options: GenerateStatusOptions): Promise<{
@@ -125,7 +125,7 @@ export class VideoGeneratorService {
     deliveredVia: 'whatsapp' | 'file';
     outputUri?: string;
     galleryItem?: GalleryItem;
-    /** Local preview copies when the server flag is on. WhatsApp still receives the video. */
+    /** Local copies of the converted MP4 for in-app play/save. */
     previewUris?: string[];
     previewIds?: string[];
     editsDropped?: boolean;
@@ -171,7 +171,7 @@ export class VideoGeneratorService {
       throw new Error(job.error ?? 'HD export failed');
     }
 
-    if (job.deliveredVia === 'whatsapp') {
+    if (job.deliveredVia === 'whatsapp' || job.deliveredVia === 'file') {
       const previewUris: string[] = [];
       const previewIds: string[] = [];
       let galleryItem: GalleryItem | undefined;
@@ -189,11 +189,14 @@ export class VideoGeneratorService {
           console.warn('[Export] could not save preview copy', err);
         }
       }
+      if (job.deliveredVia === 'file' && !previewUris.length) {
+        throw new Error('Could not save the converted video');
+      }
       return {
         projectId: project.id,
         statusLengthSec,
         title: project.title,
-        deliveredVia: 'whatsapp',
+        deliveredVia: job.deliveredVia === 'file' ? 'file' : 'whatsapp',
         outputUri: galleryItem?.uri,
         galleryItem,
         previewUris: previewUris.length ? previewUris : undefined,

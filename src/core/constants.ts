@@ -18,11 +18,12 @@ export const APP = {
 
 /**
  * In-app preview of the converted video.
- * The backend convertPreview flag must also be on. Android stays WhatsApp-only.
+ * The backend convertPreview flag must also be on.
+ * iOS + Android download the encoded MP4 into the app (WhatsApp send unchanged).
  */
 export const CONVERT_PREVIEW_PLATFORMS = {
   ios: true,
-  android: false,
+  android: true,
   web: false,
 } as const;
 

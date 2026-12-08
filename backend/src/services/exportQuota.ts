@@ -83,7 +83,7 @@ async function incrementCount(userId: string, day: string): Promise<number> {
 
 /**
  * Premium if any linked device (or user id) has an active RevenueCat entitlement.
- * Android without Play IAP stays non-premium → quota applies.
+ * Android without an active Play/RevenueCat entitlement stays non-premium → quota applies.
  */
 export async function userHasPremium(user: AuthUser): Promise<boolean> {
   const candidates = [

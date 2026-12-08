@@ -244,7 +244,7 @@ exportRouter.post('/', requireAuth, (req, res, next) => {
           preset: job.preset,
           statusLengthSec: job.statusLengthSec,
           delivery: job.delivery,
-          deliveredVia: 'whatsapp',
+          deliveredVia: job.deliveredVia ?? 'download',
           supportsEditRecipe: true,
         });
       } catch (enqueueErr) {
@@ -315,7 +315,7 @@ exportRouter.post('/remote', requireAuth, async (req, res, next) => {
         preset: job.preset,
         statusLengthSec: job.statusLengthSec,
         delivery: job.delivery,
-        deliveredVia: 'whatsapp',
+        deliveredVia: job.deliveredVia ?? 'download',
         fileName,
         supportsEditRecipe: true,
       });
@@ -351,8 +351,8 @@ exportRouter.get('/jobs/:jobId', requireAuth, async (req, res, next) => {
 
 /**
  * GET /v1/export/jobs/:jobId/preview/:part
- * Authenticated copy of a finished export, only while convertPreview is on.
- * Part is 1-based. WhatsApp delivery is unchanged.
+ * Authenticated copy of a finished export (convertPreview on, or in-app-only delivery).
+ * Part is 1-based.
  */
 exportRouter.get('/jobs/:jobId/preview/:part', requireAuth, async (req, res, next) => {
   try {
@@ -380,10 +380,10 @@ exportRouter.get('/jobs/:jobId/preview/:part', requireAuth, async (req, res, nex
 });
 
 /**
- * File download disabled — converted videos are delivered on WhatsApp only.
+ * Legacy public file URL disabled — use authenticated preview parts instead.
  */
 exportRouter.get('/:filename', (_req, res) => {
   res.status(410).json({
-    error: 'Direct download removed — check WhatsApp for your converted video',
+    error: 'Direct download removed — open the converted video in the app',
   });
 });

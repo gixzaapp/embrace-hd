@@ -8,12 +8,12 @@ export type ConvertProgressModalProps = {
   open: boolean;
   phases: ConvertPhaseProgress;
   activePhase: ConvertPhase;
-  /** Abort upload while the file is still uploading. */
+  /** Abort the whole convert job. */
   onCancel: () => void;
-  /** Dismiss after upload finished — server-side convert continues. */
-  onClose: () => void;
-  /** Fires after the modal finishes closing (success or cancel). */
-  onDidDismiss?: () => void;
+  /** Shown when convert fails — keeps the status modal visible with the error. */
+  errorMessage?: string | null;
+  /** Dismiss after a failed convert (success closes via parent isOpen). */
+  onDismissError?: () => void;
 };
 
 const PHASE_META: {
@@ -23,7 +23,7 @@ const PHASE_META: {
 }[] = [
   { key: 'upload', label: 'Uploading video…', doneLabel: 'Uploaded' },
   { key: 'convert', label: 'Converting to HD…', doneLabel: 'Converted' },
-  { key: 'send', label: 'Sending to WhatsApp…', doneLabel: 'Sent' },
+  { key: 'send', label: 'Saving HD video…', doneLabel: 'Saved' },
 ];
 
 const PHASE_ORDER: ConvertPhase[] = ['upload', 'convert', 'send'];
@@ -42,25 +42,28 @@ function phaseState(
 }
 
 /**
- * Convert modal: three phase bars (upload / convert / send).
- * Completed bars stay at 100% so progress is clear.
+ * Convert status modal — stays open for upload → server convert → save to device.
+ * Cannot be dismissed by backdrop/back while running.
  */
 export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
   open,
   phases,
   activePhase,
   onCancel,
-  onClose,
-  onDidDismiss,
+  errorMessage,
+  onDismissError,
 }) => {
-  const uploadComplete = (phases.upload ?? 0) >= 1;
+  const failed = Boolean(errorMessage);
 
   return (
     <IonModal
       isOpen={open}
       backdropDismiss={false}
+      canDismiss={failed}
       className="convert-progress-modal"
-      onDidDismiss={onDidDismiss}
+      onDidDismiss={() => {
+        if (failed) onDismissError?.();
+      }}
     >
       <div
         className="convert-progress-card"
@@ -69,8 +72,12 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
         aria-label="Convert progress"
       >
         <div className="convert-progress-head">
-          <IonSpinner name="crescent" className="convert-progress-spinner" />
-          <p className="convert-progress-title">Preparing your HD video</p>
+          {!failed ? (
+            <IonSpinner name="crescent" className="convert-progress-spinner" />
+          ) : null}
+          <p className="convert-progress-title">
+            {failed ? 'Convert failed' : 'Preparing your HD video'}
+          </p>
         </div>
 
         <div className="convert-progress-phases">
@@ -81,7 +88,11 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
             const clamped = Math.min(1, Math.max(0, value));
             const percent = Math.round(clamped * 100);
             const rowLabel =
-              state === 'done' ? doneLabel : state === 'active' ? label : label.replace('…', '');
+              state === 'done'
+                ? doneLabel
+                : state === 'active'
+                  ? label
+                  : label.replace('…', '');
 
             return (
               <div
@@ -103,22 +114,25 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
           })}
         </div>
 
-        {uploadComplete ? (
-          <p className="convert-progress-dismiss-hint">
-            HD conversion can take a while. You can wait here or close this dialog — we
-            will keep converting in the background and send the finished video to your
-            registered WhatsApp number.
+        {failed ? (
+          <p className="convert-progress-dismiss-hint" role="alert">
+            {errorMessage}
           </p>
-        ) : null}
+        ) : (
+          <p className="convert-progress-dismiss-hint">
+            Keep this screen open. Your video uploads, converts on the server, then
+            saves into the app so you can play or save it on your device.
+          </p>
+        )}
 
         <IonButton
           expand="block"
           fill="outline"
           size="small"
           className="convert-progress-cancel"
-          onClick={uploadComplete ? onClose : onCancel}
+          onClick={failed ? () => onDismissError?.() : onCancel}
         >
-          {uploadComplete ? 'Close' : 'Cancel'}
+          {failed ? 'OK' : 'Abort'}
         </IonButton>
       </div>
     </IonModal>

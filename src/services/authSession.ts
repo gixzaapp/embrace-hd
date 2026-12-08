@@ -2,6 +2,8 @@ export type AuthUser = {
   id: string;
   phoneE164: string;
   name: string | null;
+  /** True for device guest sessions (no WhatsApp OTP). */
+  isGuest?: boolean;
   createdAt: string;
 };
 

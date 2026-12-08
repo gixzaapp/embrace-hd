@@ -17,17 +17,14 @@ import { deliverExportVideoToWhatsApp } from './whatsappMedia.js';
 import { pullGatewayVideo } from './uploadGateway.js';
 import { getAppConfig } from './configStore.js';
 import { assertExportQuota } from './exportQuota.js';
-import {
-  isConversationWindowOpen,
-  type AuthUser,
-} from './userStore.js';
+import { type AuthUser } from './userStore.js';
 import type { EditRecipe } from './editRecipe.js';
 
-function canStartExportWithoutWhatsAppWindow(user: AuthUser): boolean {
-  return (
-    isAppReviewPhone(user.phoneE164) ||
-    isConversationWindowOpen(user.lastInboundWhatsAppAt)
-  );
+/** Cloud API video send — off unless EXPORT_WHATSAPP_DELIVERY=true. */
+function shouldDeliverExportViaWhatsApp(phoneE164: string): boolean {
+  if (!env.exportWhatsAppDelivery) return false;
+  if (isAppReviewPhone(phoneE164)) return false;
+  return true;
 }
 
 export type ExportJobStatus = 'queued' | 'processing' | 'done' | 'failed';
@@ -214,7 +211,10 @@ export async function publicExportJob(job: ExportJob): Promise<
   if (job.status !== 'done') return payload;
 
   const config = await getAppConfig();
-  if (config.featureFlags.convertPreview === false) return payload;
+  const previewAllowed =
+    job.deliveredVia === 'download' ||
+    config.featureFlags.convertPreview !== false;
+  if (!previewAllowed) return payload;
 
   const names = previewFilenames(job);
   let existing = 0;
@@ -235,7 +235,10 @@ export async function previewFileForPart(
   part: number
 ): Promise<string | null> {
   const config = await getAppConfig();
-  if (config.featureFlags.convertPreview === false) return null;
+  const previewAllowed =
+    job.deliveredVia === 'download' ||
+    config.featureFlags.convertPreview !== false;
+  if (!previewAllowed) return null;
   if (job.status !== 'done' || !Number.isInteger(part) || part < 1) return null;
   const names = previewFilenames(job);
   const name = names[part - 1];
@@ -277,7 +280,7 @@ export async function getExportJob(jobId: string): Promise<ExportJob | null> {
 }
 
 /**
- * Accept an uploaded file, return immediately, encode + WhatsApp-deliver in background.
+ * Accept an uploaded file, return immediately, encode (+ optional WhatsApp) in background.
  */
 export async function enqueueExportJob(options: {
   inputPath: string;
@@ -289,11 +292,6 @@ export async function enqueueExportJob(options: {
   musicPath?: string;
   user: AuthUser;
 }): Promise<ExportJob> {
-  if (!canStartExportWithoutWhatsAppWindow(options.user)) {
-    throw new Error(
-      'WhatsApp chat window is closed — message the business number, then try again'
-    );
-  }
   await assertExportQuota(options.user);
 
   const now = new Date().toISOString();
@@ -335,11 +333,6 @@ export async function enqueueRemoteExportJob(options: {
   editRecipe?: EditRecipe;
   user: AuthUser;
 }): Promise<ExportJob> {
-  if (!canStartExportWithoutWhatsAppWindow(options.user)) {
-    throw new Error(
-      'WhatsApp chat window is closed — message the business number, then try again'
-    );
-  }
   await assertExportQuota(options.user);
 
   const now = new Date().toISOString();
@@ -421,13 +414,13 @@ async function runExportJob(
     job.preset = resolvedPreset;
 
     let totalBytes = 0;
-    const skipWhatsApp = isAppReviewPhone(phoneE164);
+    const sendWhatsApp = shouldDeliverExportViaWhatsApp(phoneE164);
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
       outputPaths.push(part.outputPath);
       totalBytes += part.sizeBytes;
 
-      if (skipWhatsApp) {
+      if (!sendWhatsApp) {
         continue;
       }
 
@@ -449,16 +442,16 @@ async function runExportJob(
       }
     }
 
-    if (skipWhatsApp) {
+    if (!sendWhatsApp) {
       console.info(
-        `[ExportJob] App Review phone — skipped WhatsApp send, kept preview ${job.jobId}`
+        `[ExportJob] WhatsApp delivery off — in-app preview only ${job.jobId}`
       );
     }
 
     job.status = 'done';
     job.filename = parts.map((p) => p.filename).join(',');
-    // Keep whatsapp so iOS clients still open the in-app preview modal.
-    job.deliveredVia = 'whatsapp';
+    // In-app clients open the preview modal for either value when preview parts exist.
+    job.deliveredVia = sendWhatsApp ? 'whatsapp' : 'download';
     job.downloadPath = undefined;
     job.sizeBytes = totalBytes;
     job.updatedAt = new Date().toISOString();
@@ -475,8 +468,11 @@ async function runExportJob(
     }
 
     const config = await getAppConfig().catch(() => null);
+    // Always keep files when Cloud API send is off — otherwise convert has no output.
     const keepPreview =
-      job.status === 'done' && config?.featureFlags.convertPreview !== false;
+      job.status === 'done' &&
+      (job.deliveredVia === 'download' ||
+        config?.featureFlags.convertPreview !== false);
     const names = previewFilenames(job);
 
     if (keepPreview && names.length) {

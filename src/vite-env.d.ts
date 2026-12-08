@@ -21,6 +21,11 @@ interface ImportMetaEnv {
   readonly VITE_UPLOAD_GATEWAY_URL?: string;
   /** Must be "true" to use the Node backend (off by default for local testing) */
   readonly VITE_BACKEND_ENABLED?: string;
+  /**
+   * WhatsApp OTP auth screens. Default off (guests → Home).
+   * Set "true" to restore /auth gate for signed-out / guest users.
+   */
+  readonly VITE_AUTH_SCREENS_ENABLED?: string;
   /** WhatsApp enroll / “Join the app” number (E.164). May differ from business Cloud API number. */
   readonly VITE_WHATSAPP_ENROLL_NUMBER?: string;
   /**

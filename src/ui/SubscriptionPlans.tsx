@@ -76,14 +76,22 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
     }
   };
 
+  const platform = Capacitor.getPlatform();
+  const renewStore =
+    platform === 'android'
+      ? 'Google Play subscriptions'
+      : platform === 'ios'
+        ? 'your Apple ID subscriptions'
+        : 'your store subscriptions';
+
   return (
     <div className="subscription-plans">
       <IonText>
         <p className="subscription-plans-title">Unlock Premium</p>
         <p className="subscription-plans-sub">
           Embrace HD Premium unlocks HD WhatsApp Status convert without limits.
-          Monthly and Yearly auto-renew unless cancelled in your Apple ID
-          subscriptions. Lifetime is a one-time purchase.
+          Monthly and Yearly auto-renew unless cancelled in {renewStore}.
+          Lifetime is a one-time purchase.
         </p>
       </IonText>
 

@@ -13,6 +13,7 @@ import {
   deleteAccount,
   ensureUser,
   findUserByPhone,
+  guestPhoneFromDeviceId,
   normalizePhoneE164,
   publicUser,
   upsertUserForAuth,
@@ -40,6 +41,49 @@ const verifySchema = z.object({
   phone: z.string().min(8).max(20),
   code: z.string().min(4).max(8),
   deviceId: z.string().min(1).max(120).optional(),
+});
+
+const guestSchema = z.object({
+  deviceId: z.string().min(1).max(120),
+});
+
+/**
+ * Device-bound guest session — no WhatsApp OTP / Meta Auth.
+ * Used when client auth screens are off so Convert still has a Bearer token.
+ */
+authRouter.post('/guest', async (req, res, next) => {
+  try {
+    if (!env.authAllowGuest) {
+      throw new HttpError(403, 'Guest login is disabled');
+    }
+    const parsed = guestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new HttpError(400, 'Invalid body', parsed.error.flatten());
+    }
+
+    const deviceId = parsed.data.deviceId.trim();
+    const phoneE164 = guestPhoneFromDeviceId(deviceId);
+    const { user } = await upsertUserForAuth({
+      phoneE164,
+      name: 'Guest',
+      deviceId,
+      mode: 'register',
+    });
+
+    await claimTrial(deviceId, user.id).catch((err) => {
+      console.warn('[auth] trial bind on guest failed', err);
+    });
+
+    const session = await createSession(user.id);
+    res.json({
+      ok: true,
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: publicUser(user),
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 /** Check whether a WhatsApp number already has an account (for unified Continue flow). */

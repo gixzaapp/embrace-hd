@@ -77,6 +77,15 @@ export async function verifyWhatsAppOtp(options: {
   });
 }
 
+/** Device guest session — no WhatsApp OTP. */
+export async function createGuestSession(deviceId: string): Promise<VerifyOtpResponse> {
+  requireBackend();
+  return apiFetch<VerifyOtpResponse>('/v1/auth/guest', {
+    method: 'POST',
+    body: JSON.stringify({ deviceId }),
+  });
+}
+
 export async function fetchAuthMe(token: string): Promise<{ user: AuthUser }> {
   requireBackend();
   return apiFetch<{ user: AuthUser }>('/v1/auth/me', {

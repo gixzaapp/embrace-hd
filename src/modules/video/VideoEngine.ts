@@ -139,7 +139,7 @@ export class VideoEngine {
           projectId: composition.project.id,
           status: 'ready',
           progress: 1,
-          deliveredVia: 'whatsapp',
+          deliveredVia: result.deliveredVia === 'download' ? 'file' : 'whatsapp',
           outputUri: undefined,
           editsDropped: result.editsDropped,
           previewLocalUris: result.previewLocalUris,

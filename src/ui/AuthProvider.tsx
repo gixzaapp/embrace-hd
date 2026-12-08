@@ -9,7 +9,10 @@ import {
 } from 'react';
 import { IonToast } from '@ionic/react';
 import { ApiError } from '../services/apiClient';
+import { areAuthScreensEnabled, isGuestAuthUser } from '../core';
+import { isBackendEnabled } from '../services/apiClient';
 import {
+  createGuestSession,
   deleteAccountAuth,
   fetchAuthMe,
   logoutAuth,
@@ -34,6 +37,8 @@ type AuthContextValue = {
   token: string | null;
   loading: boolean;
   isAuthenticated: boolean;
+  /** Device guest (no WhatsApp) — still has a token for Convert when auth screens are off. */
+  isGuest: boolean;
   lookupPhone: (phone: string) => Promise<LookupPhoneResponse>;
   requestOtp: (options: {
     phone: string;
@@ -65,9 +70,31 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     void (async () => {
       const stored = await loadAuthSession();
       if (cancelled) return;
+
+      const bootstrapGuest = async () => {
+        if (areAuthScreensEnabled() || !isBackendEnabled()) {
+          if (!cancelled) setSession(null);
+          return;
+        }
+        try {
+          const deviceId = await getOrCreateDeviceId();
+          const result = await createGuestSession(deviceId);
+          const next: AuthSession = {
+            token: result.token,
+            expiresAt: result.expiresAt,
+            user: result.user,
+          };
+          await saveAuthSession(next);
+          if (!cancelled) setSession(next);
+        } catch (err) {
+          console.warn('[Auth] guest bootstrap failed', err);
+          if (!cancelled) setSession(null);
+        }
+      };
+
       if (!stored) {
-        setSession(null);
-        setLoading(false);
+        await bootstrapGuest();
+        if (!cancelled) setLoading(false);
         return;
       }
 
@@ -83,12 +110,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (isInvalidSessionError(err)) {
           await clearAuthSession();
           if (!cancelled) {
-            setSession(null);
             setToast({
               open: true,
-              message: 'Session expired — please sign in again',
+              message: areAuthScreensEnabled()
+                ? 'Session expired — please sign in again'
+                : 'Session expired — continuing as Guest',
             });
           }
+          await bootstrapGuest();
         } else if (!cancelled) {
           // Offline / server error — stay signed in with cached user
           setToast({
@@ -151,6 +180,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     await clearAuthSession();
     setSession(null);
+    // Auth screens off → immediately mint a fresh guest so Home still works.
+    if (!areAuthScreensEnabled() && isBackendEnabled()) {
+      try {
+        const deviceId = await getOrCreateDeviceId();
+        const result = await createGuestSession(deviceId);
+        const next: AuthSession = {
+          token: result.token,
+          expiresAt: result.expiresAt,
+          user: result.user,
+        };
+        await saveAuthSession(next);
+        setSession(next);
+      } catch (err) {
+        console.warn('[Auth] guest re-bootstrap after logout failed', err);
+      }
+    }
   }, [session?.token]);
 
   const deleteAccount = useCallback(async () => {
@@ -160,6 +205,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     await deleteAccountAuth(session.token);
     await clearAuthSession();
     setSession(null);
+    if (!areAuthScreensEnabled() && isBackendEnabled()) {
+      try {
+        const deviceId = await getOrCreateDeviceId();
+        const result = await createGuestSession(deviceId);
+        const next: AuthSession = {
+          token: result.token,
+          expiresAt: result.expiresAt,
+          user: result.user,
+        };
+        await saveAuthSession(next);
+        setSession(next);
+      } catch (err) {
+        console.warn('[Auth] guest re-bootstrap after delete failed', err);
+      }
+    }
   }, [session?.token]);
 
   const refreshMe = useCallback(async () => {
@@ -195,6 +255,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       token: session?.token ?? null,
       loading,
       isAuthenticated: Boolean(session?.token && session?.user),
+      isGuest: isGuestAuthUser(session?.user ?? null),
       lookupPhone: lookupPhoneNumber,
       requestOtp,
       verifyOtp,

@@ -117,6 +117,16 @@ export const env = {
    */
   convertPreviewOverride: parseOptionalBool(process.env.CONVERT_PREVIEW),
   /**
+   * Send converted videos via WhatsApp Cloud API.
+   * Default off — in-app preview/download only. Set EXPORT_WHATSAPP_DELIVERY=true to re-enable.
+   */
+  exportWhatsAppDelivery: parseOptionalBool(process.env.EXPORT_WHATSAPP_DELIVERY) === true,
+  /**
+   * Allow POST /v1/auth/guest (device-bound session, no WhatsApp OTP).
+   * Default on. Set AUTH_ALLOW_GUEST=false when restoring OTP-only auth.
+   */
+  authAllowGuest: parseOptionalBool(process.env.AUTH_ALLOW_GUEST) !== false,
+  /**
    * Shared secret with the Cloudflare upload gateway (X-Internal-Secret).
    * Required for POST /v1/export/remote and for pulling videos from the gateway.
    */

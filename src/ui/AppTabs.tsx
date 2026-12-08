@@ -9,6 +9,7 @@ import {
   IonTabs,
 } from '@ionic/react';
 import { createOutline, homeOutline, imagesOutline, settingsOutline } from 'ionicons/icons';
+import { areAuthScreensEnabled, isGuestAuthUser } from '../core';
 import Auth from '../pages/Auth';
 import Home from '../pages/Home';
 import Edit from '../pages/Edit';
@@ -23,13 +24,16 @@ import { useTrial } from './TrialProvider';
 const SHOW_LIBRARY_TAB = false;
 
 /**
- * Tab shell gated by WhatsApp OTP auth.
- * Unauthenticated users only reach /auth.
+ * Tab shell. When auth screens are enabled, unauthenticated / guest users only
+ * reach /auth. When auth screens are off, everyone lands on Home.
  */
 export const AppTabs: React.FC = () => {
   const { shouldShowAds } = useTrial();
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, user } = useAuth();
   const { hasEditableVideo } = useMediaSession();
+  const authScreensOn = areAuthScreensEnabled();
+  const mustSignIn =
+    authScreensOn && (!isAuthenticated || isGuestAuthUser(user));
 
   if (loading) {
     return (
@@ -39,7 +43,7 @@ export const AppTabs: React.FC = () => {
     );
   }
 
-  if (!isAuthenticated) {
+  if (mustSignIn) {
     return (
       <IonRouterOutlet>
         <Route exact path="/auth">

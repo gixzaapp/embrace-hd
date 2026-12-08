@@ -10,13 +10,10 @@ import {
   adsManager,
   clearEmbraceHdMediaCache,
   clearGalleryLibrary,
-  fetchConversationWindow,
-  getClientBusinessWhatsAppE164,
   getSessionEditRecipe,
   getWorkingMedia,
   hasMeaningfulEditRecipe,
   isBackendEnabled,
-  openBusinessWhatsAppChat,
   pickStatusMedia,
   shareMedia,
   videoGeneratorService,
@@ -38,7 +35,6 @@ import {
   useMediaSession,
   useTrial,
   VideoTimelineThumbnails,
-  WhatsAppActivateModal,
   WhatsAppDeliveredModal,
   type ConvertPhaseProgress,
 } from '../ui';
@@ -85,18 +81,11 @@ const Home: React.FC = () => {
   const [convertActivePhase, setConvertActivePhase] =
     useState<ConvertPhase>('upload');
   const abortRef = useRef<AbortController | null>(null);
-  const convertDismissedEarlyRef = useRef(false);
-  const interstitialPromiseRef = useRef<Promise<unknown>>(Promise.resolve());
   const contentRef = useRef<HTMLIonContentElement>(null);
   const convertAnchorRef = useRef<HTMLDivElement>(null);
   const [deliveredOpen, setDeliveredOpen] = useState(false);
   const [previewUris, setPreviewUris] = useState<string[]>([]);
-  const [activateOpen, setActivateOpen] = useState(false);
-  const [activateBusy, setActivateBusy] = useState(false);
-  const [activateTarget, setActivateTarget] = useState<{
-    businessPhoneE164: string;
-    prefillMessage: string;
-  } | null>(null);
+  const [convertError, setConvertError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ open: boolean; message: string }>({
     open: false,
     message: '',
@@ -216,47 +205,14 @@ const Home: React.FC = () => {
     abortRef.current?.abort();
   };
 
-  const onCloseConvertProgress = () => {
-    convertDismissedEarlyRef.current = true;
+  const onDismissConvertError = () => {
+    setConvertError(null);
     setConvertOpen(false);
-    resetHomeWorkspace();
     setBusy(false);
   };
 
   const onCancelQuality = () => {
     setQualityOpen(false);
-  };
-
-  const onDismissActivate = () => {
-    if (activateBusy) return;
-    setActivateOpen(false);
-    setActivateTarget(null);
-  };
-
-  const onActivateWhatsApp = async () => {
-    if (!activateTarget) return;
-    setActivateBusy(true);
-    try {
-      await openBusinessWhatsAppChat({
-        businessPhoneE164: activateTarget.businessPhoneE164,
-        text: activateTarget.prefillMessage,
-      });
-      setActivateOpen(false);
-      setActivateTarget(null);
-      setToast({
-        open: true,
-        message:
-          'Send the message in WhatsApp, wait a moment, then tap Convert again.',
-      });
-    } catch (err) {
-      setToast({
-        open: true,
-        message:
-          err instanceof Error ? err.message : 'Could not open WhatsApp',
-      });
-    } finally {
-      setActivateBusy(false);
-    }
   };
 
   const resetConvertPhases = () => {
@@ -278,44 +234,12 @@ const Home: React.FC = () => {
       return;
     }
 
-    if (isBackendEnabled()) {
-      if (!isAuthenticated || !token) {
-        setToast({
-          open: true,
-          message: 'Sign in with WhatsApp before converting to HD.',
-        });
-        return;
-      }
-      try {
-        const windowStatus = await fetchConversationWindow(token);
-        if (!windowStatus.open) {
-          const business =
-            windowStatus.businessPhoneE164 || getClientBusinessWhatsAppE164();
-          if (!business) {
-            setToast({
-              open: true,
-              message:
-                'Set WHATSAPP_BUSINESS_E164 on the server (Cloud API number, not enroll).',
-            });
-            return;
-          }
-          setActivateTarget({
-            businessPhoneE164: business,
-            prefillMessage: windowStatus.prefillMessage,
-          });
-          setActivateOpen(true);
-          return;
-        }
-      } catch (err) {
-        setToast({
-          open: true,
-          message:
-            err instanceof Error
-              ? err.message
-              : 'Could not verify WhatsApp chat window',
-        });
-        return;
-      }
+    if (isBackendEnabled() && (!isAuthenticated || !token)) {
+      setToast({
+        open: true,
+        message: 'Could not start a session — check your connection and try again.',
+      });
+      return;
     }
 
     const recipePreview =
@@ -367,20 +291,15 @@ const Home: React.FC = () => {
 
     const controller = new AbortController();
     abortRef.current = controller;
-    convertDismissedEarlyRef.current = false;
     setBusy(true);
+    setConvertError(null);
     resetConvertPhases();
     setConvertOpen(true);
-    let convertStarted = true;
 
-    interstitialPromiseRef.current = shouldShowAds
-      ? (async () => {
-          await new Promise((r) => setTimeout(r, 2000));
-          await adsManager.showConvertInterstitial();
-        })().catch((err) => {
-          console.warn('[Ads] convert interstitial failed', err);
-        })
-      : Promise.resolve();
+    // Warm interstitial while convert runs — show only after the file is in the app.
+    if (shouldShowAds) {
+      void adsManager.prepareConvertInterstitial().catch(() => undefined);
+    }
 
     try {
       const exported = await videoGeneratorService.generate({
@@ -406,11 +325,15 @@ const Home: React.FC = () => {
           });
         },
       });
+
+      if (!exported.previewUris?.length) {
+        throw new Error(
+          'Convert finished but the HD file was not returned to the app. Deploy the API update (WhatsApp delivery off + preview), then try again.'
+        );
+      }
+
       setConvertPhases({ upload: 1, convert: 1, send: 1 });
       setConvertActivePhase('send');
-      if (!convertDismissedEarlyRef.current) {
-        setConvertOpen(false);
-      }
 
       const keepIds = exported.previewIds?.length
         ? exported.previewIds
@@ -419,54 +342,39 @@ const Home: React.FC = () => {
         console.warn('[Home] clear Library gallery failed', err);
       });
 
-      try {
-        await interstitialPromiseRef.current;
-      } catch {
-        // ignore ad failures
+      // Close status modal only after the file is saved locally, then show ad + result.
+      setConvertOpen(false);
+      setBusy(false);
+
+      if (shouldShowAds) {
+        try {
+          await adsManager.showConvertInterstitial();
+        } catch (err) {
+          console.warn('[Ads] convert interstitial failed', err);
+        }
       }
 
-      if (!convertDismissedEarlyRef.current) {
-        if (exported.deliveredVia === 'whatsapp') {
-          setPreviewUris(exported.previewUris ?? []);
-          setDeliveredOpen(true);
-          setToast({
-            open: true,
-            message: exported.previewUris?.length
-              ? 'Preview ready — the video was also sent to WhatsApp'
-              : exported.editsDropped
-                ? 'Sent — check WhatsApp (server update needed for crop/trim/sound)'
-                : 'Sent — check your WhatsApp',
-          });
-        } else {
-          setToast({
-            open: true,
-            message: exported.editsDropped
-              ? `HD ready · ${exported.statusLengthSec}s (edits skipped — update server)`
-              : `HD ready · ${exported.statusLengthSec}s`,
-          });
-        }
-      }
+      setPreviewUris(exported.previewUris);
+      setDeliveredOpen(true);
+      setToast({
+        open: true,
+        message: 'HD ready — play or save in the app',
+      });
+      resetHomeWorkspace();
     } catch (err) {
-      if (!convertDismissedEarlyRef.current) {
-        setConvertOpen(false);
-      }
       if (isAbortError(err)) {
-        if (!convertDismissedEarlyRef.current) {
-          setToast({ open: true, message: 'Convert cancelled' });
-        }
-      } else if (!convertDismissedEarlyRef.current) {
-        setToast({
-          open: true,
-          message: err instanceof Error ? err.message : 'Could not prepare video',
-        });
+        setConvertOpen(false);
+        setBusy(false);
+        setToast({ open: true, message: 'Convert cancelled' });
+      } else {
+        setConvertError(
+          err instanceof Error ? err.message : 'Could not prepare video'
+        );
+        setBusy(false);
+        // Keep status modal open with the error — do not wipe the job UI silently.
       }
     } finally {
-      if (convertStarted && !convertDismissedEarlyRef.current) {
-        resetHomeWorkspace();
-      }
       abortRef.current = null;
-      setBusy(false);
-      setConvertOpen(false);
     }
   };
 
@@ -547,7 +455,8 @@ const Home: React.FC = () => {
           phases={convertPhases}
           activePhase={convertActivePhase}
           onCancel={onCancelConvert}
-          onClose={onCloseConvertProgress}
+          errorMessage={convertError}
+          onDismissError={onDismissConvertError}
         />
 
         <WhatsAppDeliveredModal
@@ -569,13 +478,6 @@ const Home: React.FC = () => {
             setDeliveredOpen(false);
             setPreviewUris([]);
           }}
-        />
-
-        <WhatsAppActivateModal
-          open={activateOpen}
-          busy={activateBusy}
-          onActivate={() => void onActivateWhatsApp()}
-          onDismiss={onDismissActivate}
         />
 
         <IonToast

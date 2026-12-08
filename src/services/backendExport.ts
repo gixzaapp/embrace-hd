@@ -42,8 +42,8 @@ export type BackendExportRequest = {
 };
 
 export type BackendExportResult = {
-  /** Always whatsapp for current backend delivery */
-  deliveredVia: 'whatsapp';
+  /** whatsapp = Cloud API send; download = in-app file only */
+  deliveredVia: 'whatsapp' | 'download';
   preset: HdPresetKey;
   statusLengthSec: StatusLengthSec;
   sizeBytes: number;
@@ -227,28 +227,42 @@ export async function exportViaBackend(
   report(request, 'convert', 1);
 
   report(request, 'send', 0);
+  const deliveredVia =
+    job.deliveredVia === 'download' ? 'download' : 'whatsapp';
   let previewLocalUris: string[] | undefined;
-  if (
-    isConvertPreviewEnabled(Capacitor.getPlatform()) &&
-    job.previewPartCount &&
-    job.previewPartCount > 0
-  ) {
+  // Always pull the encoded file into the app on native (iOS + Android).
+  const wantPreview =
+    Capacitor.isNativePlatform() ||
+    deliveredVia === 'download' ||
+    isConvertPreviewEnabled(Capacitor.getPlatform());
+  const partCount = job.previewPartCount ?? 0;
+  if (wantPreview && partCount > 0) {
     try {
       previewLocalUris = await downloadPreviewParts(
         base,
         accepted.jobId,
-        job.previewPartCount,
+        partCount,
         request
       );
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
-      console.warn('[Export] preview download failed — WhatsApp delivery still stands', err);
+      throw new Error(
+        err instanceof Error
+          ? err.message
+          : 'Could not download the converted video'
+      );
     }
   }
   report(request, 'send', 1);
 
+  if (wantPreview && !previewLocalUris?.length) {
+    throw new Error(
+      'Server did not keep the HD file for the app. Deploy the API with WhatsApp video delivery off (EXPORT_WHATSAPP_DELIVERY unset/false).'
+    );
+  }
+
   return {
-    deliveredVia: 'whatsapp',
+    deliveredVia,
     preset: (job.preset === '720p' || job.preset === '1080p'
       ? job.preset
       : request.preset === '720p' || request.preset === '1080p'

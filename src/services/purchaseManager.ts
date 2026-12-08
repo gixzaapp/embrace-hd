@@ -9,8 +9,8 @@ import {
 import {
   PREMIUM_ENTITLEMENT_ID,
   SUBSCRIPTION_PLANS,
-  SUBSCRIPTION_PRODUCT_IDS,
   getRevenueCatApiKey,
+  matchSubscriptionPlanId,
   type SubscriptionPlanId,
   type SubscriptionStatus,
 } from '../core/subscription';
@@ -26,17 +26,11 @@ function packageTypeForPlan(plan: SubscriptionPlanId): PACKAGE_TYPE {
   }
 }
 
-function planFromProductId(productId: string): SubscriptionPlanId | null {
-  const entries = Object.entries(SUBSCRIPTION_PRODUCT_IDS) as [SubscriptionPlanId, string][];
-  const match = entries.find(([, id]) => id === productId);
-  return match?.[0] ?? null;
-}
-
 function planFromPackage(pkg: PurchasesPackage): SubscriptionPlanId | null {
   if (pkg.packageType === PACKAGE_TYPE.MONTHLY) return 'monthly';
   if (pkg.packageType === PACKAGE_TYPE.ANNUAL) return 'yearly';
   if (pkg.packageType === PACKAGE_TYPE.LIFETIME) return 'lifetime';
-  return planFromProductId(pkg.product.identifier);
+  return matchSubscriptionPlanId(pkg.product.identifier);
 }
 
 function statusFromCustomerInfo(info: CustomerInfo): SubscriptionStatus {
@@ -55,7 +49,7 @@ function statusFromCustomerInfo(info: CustomerInfo): SubscriptionStatus {
   return {
     isPremium: true,
     entitlementId: PREMIUM_ENTITLEMENT_ID,
-    activePlan: planFromProductId(entitlement.productIdentifier),
+    activePlan: matchSubscriptionPlanId(entitlement.productIdentifier),
     productIdentifier: entitlement.productIdentifier,
     expirationDate: entitlement.expirationDate,
     willRenew: Boolean(entitlement.willRenew),
@@ -81,9 +75,13 @@ export class PurchaseManager {
     const apiKey = getRevenueCatApiKey(platform);
 
     if (!apiKey) {
-      console.warn(
-        '[PurchaseManager] Missing RevenueCat API key. Set VITE_REVENUECAT_APPLE_API_KEY / VITE_REVENUECAT_GOOGLE_API_KEY.'
-      );
+      const needed =
+        platform === 'android'
+          ? 'VITE_REVENUECAT_GOOGLE_API_KEY'
+          : platform === 'ios'
+            ? 'VITE_REVENUECAT_APPLE_API_KEY'
+            : 'VITE_REVENUECAT_APPLE_API_KEY / VITE_REVENUECAT_GOOGLE_API_KEY';
+      console.warn(`[PurchaseManager] Missing RevenueCat API key. Set ${needed}.`);
       return;
     }
 

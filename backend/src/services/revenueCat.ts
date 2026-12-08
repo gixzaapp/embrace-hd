@@ -28,8 +28,12 @@ function planFromProductId(
   productId: string,
   products: AppConfig['products']
 ): SubscriptionPlanId | null {
+  const raw = productId.trim();
+  if (!raw) return null;
+  // Google Play Billing 5+ may report productId:basePlanId
+  const base = raw.split(':')[0] ?? raw;
   const entries = Object.entries(products) as [SubscriptionPlanId, string][];
-  const match = entries.find(([, id]) => id === productId);
+  const match = entries.find(([, id]) => id === raw || id === base);
   return match?.[0] ?? null;
 }
 
