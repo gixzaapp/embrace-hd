@@ -59,11 +59,9 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
     <IonModal
       isOpen={open}
       backdropDismiss={false}
-      canDismiss={failed}
+      // Never auto-dismiss — AdMob interstitial close can click-through and wipe the error.
+      canDismiss={false}
       className="convert-progress-modal"
-      onDidDismiss={() => {
-        if (failed) onDismissError?.();
-      }}
     >
       <div
         className="convert-progress-card"
@@ -130,7 +128,13 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
           fill="outline"
           size="small"
           className="convert-progress-cancel"
-          onClick={failed ? () => onDismissError?.() : onCancel}
+          onClick={() => {
+            if (failed) {
+              onDismissError?.();
+              return;
+            }
+            onCancel();
+          }}
         >
           {failed ? 'OK' : 'Abort'}
         </IonButton>

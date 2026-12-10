@@ -86,7 +86,11 @@ const Home: React.FC = () => {
   const [deliveredOpen, setDeliveredOpen] = useState(false);
   const [previewUris, setPreviewUris] = useState<string[]>([]);
   const [convertError, setConvertError] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ open: boolean; message: string }>({
+  const [toast, setToast] = useState<{
+    open: boolean;
+    message: string;
+    duration?: number;
+  }>({
     open: false,
     message: '',
   });
@@ -296,10 +300,8 @@ const Home: React.FC = () => {
     resetConvertPhases();
     setConvertOpen(true);
 
-    // Warm interstitial while convert runs — show only after the file is in the app.
-    if (shouldShowAds) {
-      void adsManager.prepareConvertInterstitial().catch(() => undefined);
-    }
+    // Do NOT prepare/show interstitial until convert fully succeeds.
+    // Prefetch + AdMob dismiss was covering the error modal and wiping it on close.
 
     try {
       const exported = await videoGeneratorService.generate({
@@ -367,11 +369,12 @@ const Home: React.FC = () => {
         setBusy(false);
         setToast({ open: true, message: 'Convert cancelled' });
       } else {
-        setConvertError(
-          err instanceof Error ? err.message : 'Could not prepare video'
-        );
+        const message =
+          err instanceof Error ? err.message : 'Could not prepare video';
+        // Keep modal + long toast — interstitial must never cover a failed convert.
+        setConvertError(message);
         setBusy(false);
-        // Keep status modal open with the error — do not wipe the job UI silently.
+        setToast({ open: true, message, duration: 12000 });
       }
     } finally {
       abortRef.current = null;
@@ -483,7 +486,7 @@ const Home: React.FC = () => {
           className="eh-toast"
           isOpen={toast.open}
           message={toast.message}
-          duration={3600}
+          duration={toast.duration ?? 3600}
           position="bottom"
           positionAnchor={shouldShowAds ? 'app-ad-footer' : 'app-tab-bar'}
           onDidDismiss={() => setToast((t) => ({ ...t, open: false }))}
