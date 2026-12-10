@@ -134,7 +134,7 @@ export class VideoGeneratorService {
     const canExportHd = options.canExportHd ?? true;
 
     if (!canExportHd) {
-      throw new Error('Export is unavailable right now. Try again, or subscribe in Settings.');
+      throw new Error('Export is unavailable right now. Please try again.');
     }
 
     if (!options.source?.uri) {

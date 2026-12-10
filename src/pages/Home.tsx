@@ -395,7 +395,6 @@ const Home: React.FC = () => {
           {isTrialExpired && !canUse60sStatus ? (
             <p className="home-lock-note" role="status">
               Free with ads — longer videos split into 30-second Status parts (e.g. 60s → 2 parts).
-              Premium unlocks 60-second Status and removes ads.
             </p>
           ) : null}
 
@@ -416,7 +415,7 @@ const Home: React.FC = () => {
               setToast({
                 open: true,
                 message:
-                  '60-second Status is Premium only. Free plan splits longer videos into 30-second parts — subscribe in Settings.',
+                  '60-second Status is not available on the free plan. Longer videos are split into 30-second parts.',
               });
             }}
             disabled={controlsDisabled}

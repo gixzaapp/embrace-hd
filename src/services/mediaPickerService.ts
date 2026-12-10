@@ -8,14 +8,7 @@ import { ensureLocalMediaFile } from './localMediaPath';
  * Copies content:// URIs into app cache so native compressors can open them.
  */
 export async function pickStatusMedia(): Promise<MediaSource> {
-  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-    try {
-      await FilePicker.requestPermissions({ permissions: ['readExternalStorage'] });
-    } catch {
-      // System photo picker may not need this
-    }
-  }
-
+  // Android 13+: system photo picker — no READ_MEDIA_* permissions.
   const result = await FilePicker.pickMedia({
     limit: 1,
   });
@@ -68,14 +61,7 @@ export type PickedAudioFile = {
  * Pick an audio file from the device for Edit → Sound.
  */
 export async function pickAudioFile(): Promise<PickedAudioFile> {
-  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-    try {
-      await FilePicker.requestPermissions({ permissions: ['readExternalStorage'] });
-    } catch {
-      // may not be required
-    }
-  }
-
+  // SAF document picker — no broad media gallery permission.
   const result = await FilePicker.pickFiles({
     types: [
       'audio/*',

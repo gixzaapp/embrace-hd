@@ -112,6 +112,17 @@ export const env = {
    */
   adsEnabledOverride: parseOptionalBool(process.env.ADS_ENABLED),
   /**
+   * Accept new HD converts. Default on. Set EXPORT_ENABLED=false to reject
+   * POST /v1/export (+ /remote) immediately (maintenance / old-app kill switch).
+   */
+  exportEnabled: parseOptionalBool(process.env.EXPORT_ENABLED) !== false,
+  /**
+   * Message returned when EXPORT_ENABLED=false (shown in old apps).
+   */
+  exportDisabledMessage:
+    process.env.EXPORT_DISABLED_MESSAGE?.trim() ||
+    'Convert is temporarily unavailable while Embrace HD updates. Please update the app from Google Play when the new version is available.',
+  /**
    * In-app convert preview. When set, overrides featureFlags.convertPreview.
    * unset → use DB / default (on); false/0/off → preview off; true/1/on → preview on.
    */

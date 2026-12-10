@@ -18,6 +18,7 @@ import {
   type ExportPresetChoice,
   type X264EncodePreset,
 } from '../services/exportVideo.js';
+import { assertExportEnabled } from '../services/exportGate.js';
 import { isUploadGatewayConfigured } from '../services/uploadGateway.js';
 
 export const exportRouter = Router();
@@ -176,6 +177,13 @@ function requireWorkerSecret(req: AuthedRequest): void {
  * Legacy clients that only send `video` + preset fields keep working unchanged.
  */
 exportRouter.post('/', requireAuth, (req, res, next) => {
+  try {
+    // Fail before multer accepts the video body (old apps + Meta disconnect).
+    assertExportEnabled();
+  } catch (err) {
+    next(err);
+    return;
+  }
   upload.any()(req, res, (err) => {
     if (err) {
       next(new HttpError(400, err.message || 'Upload failed'));
@@ -264,6 +272,7 @@ exportRouter.post('/', requireAuth, (req, res, next) => {
  */
 exportRouter.post('/remote', requireAuth, async (req, res, next) => {
   try {
+    assertExportEnabled();
     const authed = req as AuthedRequest;
     requireWorkerSecret(authed);
     const user = authed.authUser;

@@ -20,10 +20,12 @@ Edge upload for users far from Hetzner (e.g. India → Germany).
 10. Confirm `WORKER_PUBLIC_URL` = `https://upload.embraceapp.co.uk`
 11. Confirm `HETZNER_BASE_URL` = `https://api.embraceapp.co.uk`
 12. Confirm secret `WORKER_HETZNER_SECRET` exists (same value as Hetzner)
-13. Open **Settings → Bindings**
-14. Confirm R2 binding name `VIDEOS` → your videos bucket
-15. In a browser open: `https://upload.embraceapp.co.uk/upload/init`
-16. Confirm response is **401** (not **404**)
+13. Optional kill switch (old Play builds): `CONVERT_ENABLED` = `false`  
+    (rejects `/upload` + `/upload/init` before R2; set `true` to reopen)
+14. Open **Settings → Bindings**
+15. Confirm R2 binding name `VIDEOS` → your videos bucket
+16. In a browser open: `https://upload.embraceapp.co.uk/upload/init`
+17. Confirm response is **401** (not **404**); with convert off expect **503** + JSON error when authorized)
 
 ---
 

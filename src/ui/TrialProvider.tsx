@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { resolveEntitlements, type EntitlementFlags } from '../core/entitlements';
 import { formatTrialCountdown, type TrialStatus } from '../core/trial';
-import type { SubscriptionStatus } from '../core/subscription';
+import { IAP_UI_ENABLED, type SubscriptionStatus } from '../core/subscription';
 import { initializeTrialOnLaunch, syncTrialStartFromServer, trialManager } from '../services/trialManager';
 import { purchaseManager } from '../services/purchaseManager';
 import { adsManager } from '../services/adsManager';
@@ -81,7 +81,9 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     try {
       const deviceId = await getOrCreateDeviceId();
       await Promise.all([
-        purchaseManager.configure(deviceId),
+        IAP_UI_ENABLED
+          ? purchaseManager.configure(deviceId)
+          : Promise.resolve(),
         adsManager.initialize(),
       ]);
 
@@ -90,7 +92,9 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       const backendOn = isBackendEnabled();
       const [localTrial, localSub] = await Promise.all([
         initializeTrialOnLaunch({ deferStart: backendOn }),
-        purchaseManager.checkSubscription().catch(() => null),
+        IAP_UI_ENABLED
+          ? purchaseManager.checkSubscription().catch(() => null)
+          : Promise.resolve(null),
       ]);
 
       setStatus(localTrial);
@@ -145,6 +149,9 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       trialPhase: status?.phase ?? null,
     });
     const flags = serverFlags ?? localFlags;
+    // While IAP UI is off, do not lock 60s behind an unpurchaseable Premium gate.
+    const canUse60sStatus = IAP_UI_ENABLED ? flags.canUse60sStatus : true;
+    const showPremiumUi = IAP_UI_ENABLED && showUnlockPremium;
 
     const countdownLabel =
       flags.isTrialActive && status
@@ -161,11 +168,11 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       isTrialExpired: flags.isTrialExpired,
       canExportHd: flags.canExportHd,
       premiumUnlocked: flags.canExportHd,
-      canUse60sStatus: flags.canUse60sStatus,
+      canUse60sStatus,
       shouldApplyWatermark: false,
       shouldShowAds: flags.shouldShowAds,
       showLogout,
-      showUnlockPremium,
+      showUnlockPremium: showPremiumUi,
       countdownLabel,
       serverVerified,
       refresh,

@@ -5,6 +5,13 @@ export type SubscriptionPlanId = 'monthly' | 'yearly' | 'lifetime';
 export const PREMIUM_ENTITLEMENT_ID = 'premium';
 
 /**
+ * Master switch for in-app purchase UI.
+ * false = hide Unlock Premium / Subscribe / Restore everywhere (Play approval while
+ * RevenueCat Android is not configured). Re-enable when Google IAP is live.
+ */
+export const IAP_UI_ENABLED = false;
+
+/**
  * Product identifiers — match App Store / Play Console / RevenueCat dashboard.
  * Override via env if needed.
  */

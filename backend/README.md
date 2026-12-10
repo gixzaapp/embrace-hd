@@ -45,6 +45,8 @@ Server listens on `http://localhost:8787` by default.
 | `AUTH_TEST_OTP` | Fixed OTP that always verifies (e.g. `123456`) — **testing only**, leave empty in production. |
 | `REQUEST_LOG_INTERVAL_SEC` | Request-count log interval in seconds (default `60`, `0` disables) |
 | `ADS_ENABLED` | Optional AdMob kill switch. When set (`true`/`false`), overrides `app_config.adsEnabled` in the DB. Leave unset to use the DB value only. |
+| `EXPORT_ENABLED` | Accept new HD converts (default on). Set `false` to reject `POST /v1/export` (+ `/remote`) immediately with `EXPORT_DISABLED_MESSAGE`. |
+| `EXPORT_DISABLED_MESSAGE` | Error text when exports are disabled (shown by old apps). |
 | `STORAGE_DRIVER` | `file` \| `dynamodb` \| `postgres` (use `postgres` on Hetzner) |
 | `PHONE_DATA_KEY` | **Required.** 32-byte hex (64 chars) master key for AES-256-GCM encryption of WhatsApp numbers at rest + HMAC blind index. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Keep secret; rotating without re-encrypt breaks lookups. |
 | `DB_HOST` | Postgres host (`localhost` on host; `host.docker.internal` from Compose) |

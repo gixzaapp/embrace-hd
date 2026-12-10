@@ -1,3 +1,4 @@
+import { IAP_UI_ENABLED } from '../core/subscription';
 import { useTrial } from './TrialProvider';
 import './TrialCountdownBanner.css';
 
@@ -18,7 +19,7 @@ export const TrialCountdownBanner: React.FC = () => {
 
   if (loading || !status) return null;
 
-  if (isSubscribed) {
+  if (IAP_UI_ENABLED && isSubscribed) {
     const planLabel = subscription?.activePlan
       ? subscription.activePlan.charAt(0).toUpperCase() + subscription.activePlan.slice(1)
       : 'Premium';
@@ -46,8 +47,9 @@ export const TrialCountdownBanner: React.FC = () => {
         <p className="trial-banner-eyebrow">Free with ads</p>
         <p className="trial-banner-title">You can still convert</p>
         <p className="trial-banner-body">
-          Your trial ended, but Embrace HD stays free with ads. Longer videos split into 30-second
-          Status parts (e.g. 60s → 2 parts). Subscribe for 60-second Status and ad-free.
+          {IAP_UI_ENABLED
+            ? 'Your trial ended, but Embrace HD stays free with ads. Longer videos split into 30-second Status parts (e.g. 60s → 2 parts). Subscribe for 60-second Status and ad-free.'
+            : 'Your trial ended, but Embrace HD stays free with ads. Convert HD Status videos anytime.'}
         </p>
       </div>
     );

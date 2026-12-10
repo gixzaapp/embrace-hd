@@ -16,7 +16,7 @@ import {
   getPreferredStatusLength,
   setPreferredStatusLength,
 } from '../services/statusLengthPreference';
-import type { StatusLengthSec } from '../core';
+import { IAP_UI_ENABLED, type StatusLengthSec } from '../core';
 import packageJson from '../../package.json';
 import './Settings.css';
 
@@ -25,6 +25,9 @@ const FALLBACK_VERSION = packageJson.version || '1.0.0';
 function deleteAccountSubscriptionWarning(): string {
   const base =
     'This permanently deletes your Embrace HD account and the data stored for it, then signs you out. This cannot be undone.';
+  if (!IAP_UI_ENABLED) {
+    return base;
+  }
   if (Capacitor.getPlatform() === 'ios') {
     return `${base} An App Store subscription is not cancelled here.`;
   }
@@ -140,12 +143,14 @@ const Settings: React.FC = () => {
             </p>
           </section>
 
-          <section className="settings-section">
-            <h3 className="settings-section-title font-label-sm">
-              {isSubscribed ? 'Subscription' : 'Unlock Premium'}
-            </h3>
-            <SubscriptionPlans forceShow />
-          </section>
+          {IAP_UI_ENABLED ? (
+            <section className="settings-section">
+              <h3 className="settings-section-title font-label-sm">
+                {isSubscribed ? 'Subscription' : 'Unlock Premium'}
+              </h3>
+              <SubscriptionPlans forceShow />
+            </section>
+          ) : null}
 
           <section className="settings-section">
             <h3 className="settings-section-title font-label-sm">About EmbraceHD</h3>

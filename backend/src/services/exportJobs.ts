@@ -16,6 +16,7 @@ import { isAppReviewPhone } from './appReview.js';
 import { deliverExportVideoToWhatsApp } from './whatsappMedia.js';
 import { pullGatewayVideo } from './uploadGateway.js';
 import { getAppConfig } from './configStore.js';
+import { assertExportEnabled } from './exportGate.js';
 import { assertExportQuota } from './exportQuota.js';
 import { type AuthUser } from './userStore.js';
 import type { EditRecipe } from './editRecipe.js';
@@ -292,6 +293,7 @@ export async function enqueueExportJob(options: {
   musicPath?: string;
   user: AuthUser;
 }): Promise<ExportJob> {
+  assertExportEnabled();
   await assertExportQuota(options.user);
 
   const now = new Date().toISOString();
@@ -333,6 +335,7 @@ export async function enqueueRemoteExportJob(options: {
   editRecipe?: EditRecipe;
   user: AuthUser;
 }): Promise<ExportJob> {
+  assertExportEnabled();
   await assertExportQuota(options.user);
 
   const now = new Date().toISOString();

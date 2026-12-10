@@ -2,6 +2,7 @@ import { useEffect, useState, type MouseEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { IonButton, IonSpinner, IonText } from '@ionic/react';
 import {
+  IAP_UI_ENABLED,
   LEGAL_URLS,
   SUBSCRIPTION_PLANS,
   type SubscriptionPlanId,
@@ -30,6 +31,7 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
   const [prices, setPrices] = useState<Partial<Record<SubscriptionPlanId, string>>>({});
 
   useEffect(() => {
+    if (!IAP_UI_ENABLED) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -49,6 +51,10 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
       cancelled = true;
     };
   }, []);
+
+  if (!IAP_UI_ENABLED) {
+    return null;
+  }
 
   if (!forceShow && isSubscribed) {
     return null;

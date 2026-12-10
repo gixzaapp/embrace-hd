@@ -87,6 +87,24 @@ function requireBearer(request) {
   return { ok: true, authHeader };
 }
 
+/**
+ * Kill switch for old apps: set CONVERT_ENABLED=false in Worker vars.
+ * Rejects before R2 upload so users don't wait/watch ads then get nothing.
+ */
+function assertConvertEnabled(env) {
+  const raw = String(env.CONVERT_ENABLED ?? 'true').trim().toLowerCase();
+  if (raw === '0' || raw === 'false' || raw === 'off' || raw === 'no') {
+    const message =
+      (env.CONVERT_DISABLED_MESSAGE && String(env.CONVERT_DISABLED_MESSAGE).trim()) ||
+      'Convert is temporarily unavailable while Embrace HD updates. Please update the app from Google Play when the new version is available.';
+    return {
+      ok: false,
+      response: Response.json({ error: message }, { status: 503 }),
+    };
+  }
+  return { ok: true };
+}
+
 function parseEditRecipe(raw) {
   if (!raw) return null;
   try {
@@ -161,6 +179,8 @@ async function finishUploadAndNotify({
 async function handleUpload(request, env) {
   const auth = requireBearer(request);
   if (!auth.ok) return auth.response;
+  const gate = assertConvertEnabled(env);
+  if (!gate.ok) return gate.response;
 
   if (!request.body) {
     return new Response('Missing request body', { status: 400 });
@@ -223,6 +243,8 @@ async function handleUpload(request, env) {
 async function handleMultipartInit(request, env) {
   const auth = requireBearer(request);
   if (!auth.ok) return auth.response;
+  const gate = assertConvertEnabled(env);
+  if (!gate.ok) return gate.response;
 
   const contentType =
     request.headers.get('Content-Type') || 'application/json';
@@ -293,6 +315,8 @@ async function handleMultipartPart(request, env, url) {
 async function handleMultipartComplete(request, env) {
   const auth = requireBearer(request);
   if (!auth.ok) return auth.response;
+  const gate = assertConvertEnabled(env);
+  if (!gate.ok) return gate.response;
 
   let body;
   try {
