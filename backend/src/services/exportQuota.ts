@@ -7,11 +7,20 @@ import { isAppReviewPhone } from './appReview.js';
 import { verifySubscription } from './revenueCat.js';
 import type { AuthUser } from './userStore.js';
 
-/** Free (non-premium) converts allowed per user per UTC day. */
-export const FREE_EXPORTS_PER_UTC_DAY = Math.max(
-  0,
-  Number(process.env.EXPORT_FREE_DAILY_LIMIT ?? 2) || 2
-);
+/**
+ * Free (non-premium) converts allowed per user per UTC day.
+ * Set EXPORT_FREE_DAILY_LIMIT=0 to disable the cap (unlimited).
+ * Note: do not use `|| 2` — that treats 0 as missing.
+ */
+function parseFreeDailyLimit(): number {
+  const raw = process.env.EXPORT_FREE_DAILY_LIMIT;
+  if (raw === undefined || raw.trim() === '') return 2;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 2;
+  return Math.floor(n);
+}
+
+export const FREE_EXPORTS_PER_UTC_DAY = parseFreeDailyLimit();
 
 type FileQuotaStore = Record<string, number>;
 
