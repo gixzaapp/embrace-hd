@@ -14,6 +14,7 @@ export { ConvertButton } from './ConvertButton';
 export { StatusShareSheet } from './StatusShareSheet';
 export { WhatsAppDeliveredModal } from './WhatsAppDeliveredModal';
 export { WhatsAppActivateModal } from './WhatsAppActivateModal';
+export { WhatsNewModal } from './WhatsNewModal';
 export { VideoTimelineThumbnails } from './VideoTimelineThumbnails';
 export { GalleryVideoThumb } from './GalleryVideoThumb';
 export { EditWorkspace } from './EditWorkspace';

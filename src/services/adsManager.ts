@@ -21,7 +21,7 @@ function isAdMobTesting(): boolean {
 
 /**
  * Google Ads (AdMob) — bottom banner for trial users,
- * full-screen interstitial while upload/convert runs (progress stays visible underneath).
+ * full-screen interstitial when server convert ("Converting to HD") starts.
  */
 export class AdsManager {
   private initialized = false;
@@ -121,8 +121,8 @@ export class AdsManager {
   }
 
   /**
-   * Full-screen interstitial after convert finishes (before the result UI).
-   * Do not show mid-upload — AdMob dismiss can click-through onto Close and wipe the job UI.
+   * Full-screen interstitial when the convert phase starts (second progress bar).
+   * Prefer not awaiting this in UI — convert should keep running underneath.
    */
   async showConvertInterstitial(): Promise<boolean> {
     await this.initialize();

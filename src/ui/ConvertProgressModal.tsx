@@ -59,8 +59,12 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
     <IonModal
       isOpen={open}
       backdropDismiss={false}
-      // Never auto-dismiss — AdMob interstitial close can click-through and wipe the error.
-      canDismiss={false}
+      // Parent must be able to set isOpen={false} after success.
+      // Block user swipe/backdrop while running; allow once failed (OK) or programmatic.
+      canDismiss={async (_data, role) => {
+        if (role === 'gesture' || role === 'backdrop') return failed;
+        return true;
+      }}
       className="convert-progress-modal"
     >
       <div

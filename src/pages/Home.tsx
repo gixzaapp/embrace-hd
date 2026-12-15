@@ -22,6 +22,7 @@ import {
   DEFAULT_ENCODE_QUALITY,
 } from '../services';
 import { getPreferredStatusLength, setPreferredStatusLength } from '../services/statusLengthPreference';
+import { saveVideoToDevice } from '../services/saveVideoToDevice';
 import { probeVideoDurationSec } from '../services/videoDuration';
 import {
   AppHeader,
@@ -29,7 +30,6 @@ import {
   ConvertProgressModal,
   QualityDecisionModal,
   StatusLengthPicker,
-  TrialProgressBar,
   UploadDropZone,
   useAuth,
   useMediaSession,
@@ -300,8 +300,11 @@ const Home: React.FC = () => {
     resetConvertPhases();
     setConvertOpen(true);
 
-    // Do NOT prepare/show interstitial until convert fully succeeds.
-    // Prefetch + AdMob dismiss was covering the error modal and wiping it on close.
+    // Warm interstitial during upload; show once when "Converting to HD" starts.
+    let convertInterstitialShown = false;
+    if (shouldShowAds) {
+      void adsManager.prepareConvertInterstitial().catch(() => undefined);
+    }
 
     try {
       const exported = await videoGeneratorService.generate({
@@ -325,6 +328,17 @@ const Home: React.FC = () => {
             next[update.phase] = update.progress;
             return next;
           });
+
+          if (
+            shouldShowAds &&
+            !convertInterstitialShown &&
+            update.phase === 'convert'
+          ) {
+            convertInterstitialShown = true;
+            void adsManager.showConvertInterstitial().catch((err) => {
+              console.warn('[Ads] convert-phase interstitial failed', err);
+            });
+          }
         },
       });
 
@@ -344,17 +358,9 @@ const Home: React.FC = () => {
         console.warn('[Home] clear Library gallery failed', err);
       });
 
-      // Close status modal only after the file is saved locally, then show ad + result.
+      // Close status modal only after the file is saved locally, then show result.
       setConvertOpen(false);
       setBusy(false);
-
-      if (shouldShowAds) {
-        try {
-          await adsManager.showConvertInterstitial();
-        } catch (err) {
-          console.warn('[Ads] convert interstitial failed', err);
-        }
-      }
 
       setPreviewUris(exported.previewUris);
       setDeliveredOpen(true);
@@ -371,7 +377,7 @@ const Home: React.FC = () => {
       } else {
         const message =
           err instanceof Error ? err.message : 'Could not prepare video';
-        // Keep modal + long toast — interstitial must never cover a failed convert.
+        // Keep modal + long toast so a late ad dismiss cannot hide the failure.
         setConvertError(message);
         setBusy(false);
         setToast({ open: true, message, duration: 12000 });
@@ -393,8 +399,6 @@ const Home: React.FC = () => {
         <AppHeader />
 
         <div className="home-body">
-          <TrialProgressBar />
-
           {isTrialExpired && !canUse60sStatus ? (
             <p className="home-lock-note" role="status">
               Free with ads — longer videos split into 30-second Status parts (e.g. 60s → 2 parts).
@@ -464,21 +468,47 @@ const Home: React.FC = () => {
         <WhatsAppDeliveredModal
           open={deliveredOpen}
           previewUris={previewUris}
-          onSave={async (uri) => {
+          onShare={async (uri) => {
             try {
               await shareMedia({
-                title: 'HD Status preview',
+                title: 'HD Status',
                 files: [uri],
-                dialogTitle: 'Save video',
+                dialogTitle: 'Share video',
               });
             } catch (err) {
-              console.warn('[Home] save preview failed', err);
-              setToast({ open: true, message: 'Could not open Save' });
+              console.warn('[Home] share preview failed', err);
+              setToast({ open: true, message: 'Could not open Share' });
             }
+          }}
+          onSave={async (uri) => {
+            try {
+              await saveVideoToDevice(uri);
+              setToast({
+                open: true,
+                message: 'Saved to Gallery (Embrace HD)',
+              });
+            } catch (err) {
+              console.warn('[Home] save to device failed', err);
+              setToast({
+                open: true,
+                message:
+                  err instanceof Error ? err.message : 'Could not save video',
+              });
+              return;
+            }
+            // Close result + convert job modal (stuck under result previously).
+            setDeliveredOpen(false);
+            setPreviewUris([]);
+            setConvertOpen(false);
+            setConvertError(null);
+            setBusy(false);
           }}
           onDismiss={() => {
             setDeliveredOpen(false);
             setPreviewUris([]);
+            setConvertOpen(false);
+            setConvertError(null);
+            setBusy(false);
           }}
         />
 

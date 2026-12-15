@@ -5,29 +5,44 @@ import './WhatsAppDeliveredModal.css';
 
 export type WhatsAppDeliveredModalProps = {
   open: boolean;
-  /** Local preview copies. Empty means WhatsApp-only (preview flag off). */
+  /** Local preview copies. Empty means delivery without an in-app file. */
   previewUris?: string[];
+  onShare?: (uri: string) => Promise<void>;
+  /** Save to device, then parent should dismiss both result + convert modals. */
   onSave?: (uri: string) => Promise<void>;
   onDismiss: () => void;
 };
 
 /**
- * Shown after backend convert. Plays the in-app HD copy and offers Save.
+ * Shown after backend convert. Plays the in-app HD copy; Share / Save.
  */
 export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
   open,
   previewUris = [],
+  onShare,
   onSave,
   onDismiss,
 }) => {
   const [part, setPart] = useState(0);
+  const [sharing, setSharing] = useState(false);
   const [saving, setSaving] = useState(false);
   const hasPreview = previewUris.length > 0;
   const uri = previewUris[part] ?? '';
+  const busy = sharing || saving;
 
   useEffect(() => {
     if (open) setPart(0);
   }, [open, previewUris]);
+
+  const onShareClick = async () => {
+    if (!uri || !onShare) return;
+    setSharing(true);
+    try {
+      await onShare(uri);
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const onSaveClick = async () => {
     if (!uri || !onSave) return;
@@ -44,7 +59,8 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
       isOpen={open}
       onDidDismiss={onDismiss}
       className="wa-delivered-modal"
-      backdropDismiss={true}
+      backdropDismiss={!busy}
+      canDismiss={!busy}
     >
       <div
         className="wa-delivered-card"
@@ -52,9 +68,9 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
         aria-modal="true"
         aria-labelledby="wa-delivered-title"
       >
-        <p className="wa-delivered-eyebrow">{hasPreview ? 'Ready' : 'Sent'}</p>
+        <p className="wa-delivered-eyebrow">{hasPreview ? 'Ready' : 'Done'}</p>
         <h2 id="wa-delivered-title" className="wa-delivered-title">
-          {hasPreview ? 'Your HD video is ready' : 'Check your WhatsApp'}
+          {hasPreview ? 'Your HD video is ready' : 'Conversion finished'}
         </h2>
         {hasPreview ? (
           <>
@@ -70,7 +86,7 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
                 <IonButton
                   fill="clear"
                   size="small"
-                  disabled={part === 0}
+                  disabled={part === 0 || busy}
                   onClick={() => setPart((n) => Math.max(0, n - 1))}
                 >
                   Previous
@@ -81,7 +97,7 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
                 <IonButton
                   fill="clear"
                   size="small"
-                  disabled={part >= previewUris.length - 1}
+                  disabled={part >= previewUris.length - 1 || busy}
                   onClick={() => setPart((n) => Math.min(previewUris.length - 1, n + 1))}
                 >
                   Next
@@ -89,33 +105,42 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
               </div>
             ) : null}
             <p className="wa-delivered-body">
-              We sent the finished video to your WhatsApp. Open that chat to post
-              it as your Status. This is only a preview in the app. Save keeps a
-              copy on this device.
+              Your HD video is ready in the app. Share it anywhere, or Save a copy
+              to your Gallery.
             </p>
             <IonButton
               expand="block"
               className="wa-delivered-cta"
-              disabled={saving || !onSave}
+              disabled={busy || !onShare}
+              onClick={() => void onShareClick()}
+            >
+              {sharing ? <IonSpinner name="crescent" /> : 'Share'}
+            </IonButton>
+            <IonButton
+              expand="block"
+              fill="outline"
+              className="wa-delivered-dismiss"
+              disabled={busy || !onSave}
               onClick={() => void onSaveClick()}
             >
               {saving ? <IonSpinner name="crescent" /> : 'Save'}
             </IonButton>
           </>
         ) : (
-          <p className="wa-delivered-body">
-            Your HD video was sent to the WhatsApp number you signed in with. Open
-            WhatsApp to view it, save it, or post it to Status.
-          </p>
+          <>
+            <p className="wa-delivered-body">
+              Conversion finished, but no preview file is available in the app.
+            </p>
+            <IonButton
+              expand="block"
+              className="wa-delivered-cta"
+              disabled={busy}
+              onClick={onDismiss}
+            >
+              Done
+            </IonButton>
+          </>
         )}
-        <IonButton
-          expand="block"
-          fill={hasPreview ? 'clear' : undefined}
-          className={hasPreview ? 'wa-delivered-dismiss' : 'wa-delivered-cta'}
-          onClick={onDismiss}
-        >
-          Done
-        </IonButton>
       </div>
     </IonModal>
   );

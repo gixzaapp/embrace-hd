@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Redirect, Route } from 'react-router-dom';
 import {
   IonIcon,
@@ -15,10 +16,15 @@ import Home from '../pages/Home';
 import Edit from '../pages/Edit';
 import Gallery from '../pages/Gallery';
 import Settings from '../pages/Settings';
+import {
+  markWhatsNewSeen,
+  shouldShowWhatsNew,
+} from '../services/whatsNewManager';
 import { BottomBannerAd } from './BottomBannerAd';
 import { useAuth } from './AuthProvider';
 import { useMediaSession } from './MediaSessionProvider';
 import { useTrial } from './TrialProvider';
+import { WhatsNewModal } from './WhatsNewModal';
 
 /** Set true to show Library tab again (saved converts / share). */
 const SHOW_LIBRARY_TAB = false;
@@ -34,6 +40,33 @@ export const AppTabs: React.FC = () => {
   const authScreensOn = areAuthScreensEnabled();
   const mustSignIn =
     authScreensOn && (!isAuthenticated || isGuestAuthUser(user));
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [whatsNewVersion, setWhatsNewVersion] = useState('');
+
+  useEffect(() => {
+    if (loading || mustSignIn) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { show, version } = await shouldShowWhatsNew();
+        if (cancelled || !show) return;
+        setWhatsNewVersion(version);
+        setWhatsNewOpen(true);
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, mustSignIn]);
+
+  const dismissWhatsNew = () => {
+    setWhatsNewOpen(false);
+    if (whatsNewVersion) {
+      void markWhatsNewSeen(whatsNewVersion);
+    }
+  };
 
   if (loading) {
     return (
@@ -117,6 +150,12 @@ export const AppTabs: React.FC = () => {
           <BottomBannerAd />
         </div>
       ) : null}
+
+      <WhatsNewModal
+        open={whatsNewOpen}
+        version={whatsNewVersion}
+        onDismiss={dismissWhatsNew}
+      />
     </div>
   );
 };

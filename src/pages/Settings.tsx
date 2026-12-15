@@ -7,8 +7,6 @@ import {
   AppHeader,
   StatusLengthPicker,
   SubscriptionPlans,
-  TrialCountdownBanner,
-  TrialProgressBar,
   useAuth,
   useTrial,
 } from '../ui';
@@ -121,9 +119,6 @@ const Settings: React.FC = () => {
               ) : null}
             </div>
           </section>
-
-          <TrialProgressBar />
-          <TrialCountdownBanner />
 
           <section className="settings-section">
             <h3 className="settings-section-title font-label-sm">Default status length</h3>
