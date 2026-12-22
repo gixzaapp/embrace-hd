@@ -5,6 +5,7 @@ import { conversationWindowStatus, CHAT_WINDOW_OPEN_REPLY } from '../services/co
 import { generateOtpCode, saveOtp } from '../services/otpStore.js';
 import { assertCanRequestOtp, recordOtpRequest } from '../services/otpRateLimit.js';
 import { HttpError } from '../middleware/errorHandler.js';
+import { isWhatsAppOtpEnabled } from '../services/authGate.js';
 import {
   findUserByPhone,
   normalizePhoneE164,
@@ -150,6 +151,15 @@ async function handleInboundMessage(
     console.warn(
       `[WhatsApp webhook] inbound ${redactPhone(phoneE164)} — no matching user (login phone must match)`
     );
+  }
+
+  // Old apps still send "Enroll me" / "Login Me". Do not reply or issue OTP —
+  // that would consume WhatsApp messages after Auth was retired.
+  if (!isWhatsAppOtpEnabled()) {
+    console.info(
+      `[WhatsApp webhook] auth OTP disabled — ignoring inbound ${redactPhone(phoneE164)}`
+    );
+    return;
   }
 
   const textBody =

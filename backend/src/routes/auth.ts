@@ -23,6 +23,7 @@ import {
   isWhatsAppCloudConfigured,
 } from '../services/whatsappOtp.js';
 import { claimTrial } from '../services/trialStore.js';
+import { assertWhatsAppOtpEnabled } from '../services/authGate.js';
 
 export const authRouter = Router();
 
@@ -89,6 +90,7 @@ authRouter.post('/guest', async (req, res, next) => {
 /** Check whether a WhatsApp number already has an account (for unified Continue flow). */
 authRouter.post('/lookup-phone', async (req, res, next) => {
   try {
+    assertWhatsAppOtpEnabled();
     const parsed = lookupSchema.safeParse(req.body);
     if (!parsed.success) {
       throw new HttpError(400, 'Invalid body', parsed.error.flatten());
@@ -112,6 +114,7 @@ authRouter.post('/lookup-phone', async (req, res, next) => {
 
 authRouter.post('/request-otp', async (req, res, next) => {
   try {
+    assertWhatsAppOtpEnabled();
     const parsed = requestSchema.safeParse(req.body);
     if (!parsed.success) {
       throw new HttpError(400, 'Invalid body', parsed.error.flatten());
@@ -176,6 +179,7 @@ authRouter.post('/request-otp', async (req, res, next) => {
 
 authRouter.post('/verify-otp', async (req, res, next) => {
   try {
+    assertWhatsAppOtpEnabled();
     const parsed = verifySchema.safeParse(req.body);
     if (!parsed.success) {
       throw new HttpError(400, 'Invalid body', parsed.error.flatten());

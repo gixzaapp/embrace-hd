@@ -133,6 +133,13 @@ export async function deliverWhatsAppOtp(options: {
   phoneE164: string;
   code: string;
 }): Promise<OtpDeliveryResult> {
+  if (!env.authWhatsAppOtpEnabled) {
+    console.info(
+      `[Auth OTP] blocked (AUTH_WHATSAPP_OTP off) → ${redactPhone(options.phoneE164)}`
+    );
+    return { channel: 'mock' };
+  }
+
   if (!cloudApiConfigured()) {
     console.info(
       `[Auth OTP] mock → ${redactPhone(options.phoneE164)} code=${options.code}`

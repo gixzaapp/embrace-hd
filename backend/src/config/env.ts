@@ -138,6 +138,18 @@ export const env = {
    */
   authAllowGuest: parseOptionalBool(process.env.AUTH_ALLOW_GUEST) !== false,
   /**
+   * WhatsApp OTP login/register (request-otp / verify-otp / webhook Enroll|Login).
+   * Default off so old apps cannot trigger paid WhatsApp auth messages.
+   * Set AUTH_WHATSAPP_OTP=true to restore OTP auth.
+   */
+  authWhatsAppOtpEnabled: parseOptionalBool(process.env.AUTH_WHATSAPP_OTP) === true,
+  /**
+   * Shown to old apps when WhatsApp OTP auth is disabled.
+   */
+  authWhatsAppOtpDisabledMessage:
+    process.env.AUTH_WHATSAPP_OTP_DISABLED_MESSAGE?.trim() ||
+    'Please update Embrace HD from Google Play. WhatsApp login is no longer used — the new app opens without a WhatsApp code.',
+  /**
    * Shared secret with the Cloudflare upload gateway (X-Internal-Secret).
    * Required for POST /v1/export/remote and for pulling videos from the gateway.
    */
