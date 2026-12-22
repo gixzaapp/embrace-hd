@@ -7,6 +7,7 @@ export * from './types';
 export * from './trial';
 export * from './subscription';
 export * from './ads';
+export * from './languages';
 export * from './entitlements';
 export * from './utils/id';
 export * from './utils/time';

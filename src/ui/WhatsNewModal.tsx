@@ -1,4 +1,6 @@
 import { IonButton, IonModal } from '@ionic/react';
+import { WHATS_NEW_KEYS } from '../i18n/messages';
+import { useLanguage } from './LanguageProvider';
 import './WhatsNewModal.css';
 
 export type WhatsNewModalProps = {
@@ -6,13 +8,6 @@ export type WhatsNewModalProps = {
   version?: string;
   onDismiss: () => void;
 };
-
-const HIGHLIGHTS = [
-  'App is free to use with ads',
-  'Unlimited Convert',
-  'No whatsapp activation required',
-  'Converts finish faster',
-] as const;
 
 /**
  * One-time info sheet after each app update (keyed by version).
@@ -22,6 +17,8 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   version,
   onDismiss,
 }) => {
+  const { t } = useLanguage();
+
   return (
     <IonModal
       isOpen={open}
@@ -40,19 +37,22 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         aria-modal="true"
         aria-labelledby="whats-new-title"
       >
-        <p className="whats-new-eyebrow">Update{version ? ` · ${version}` : ''}</p>
+        <p className="whats-new-eyebrow">
+          {t('whatsNew.update')}
+          {version ? ` · ${version}` : ''}
+        </p>
         <h2 id="whats-new-title" className="whats-new-title">
-          What’s new in Embrace HD
+          {t('whatsNew.title')}
         </h2>
         <ul className="whats-new-list">
-          {HIGHLIGHTS.map((line) => (
-            <li key={line} className="whats-new-item">
-              {line}
+          {WHATS_NEW_KEYS.map((key) => (
+            <li key={key} className="whats-new-item">
+              {t(key)}
             </li>
           ))}
         </ul>
         <IonButton expand="block" className="whats-new-cta" onClick={onDismiss}>
-          Got it
+          {t('whatsNew.gotIt')}
         </IonButton>
       </div>
     </IonModal>

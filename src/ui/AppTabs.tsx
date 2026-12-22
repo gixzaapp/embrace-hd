@@ -16,12 +16,14 @@ import Home from '../pages/Home';
 import Edit from '../pages/Edit';
 import Gallery from '../pages/Gallery';
 import Settings from '../pages/Settings';
+import LanguageSelect from '../pages/LanguageSelect';
 import {
   markWhatsNewSeen,
   shouldShowWhatsNew,
 } from '../services/whatsNewManager';
 import { BottomBannerAd } from './BottomBannerAd';
 import { useAuth } from './AuthProvider';
+import { useLanguage } from './LanguageProvider';
 import { useMediaSession } from './MediaSessionProvider';
 import { useTrial } from './TrialProvider';
 import { WhatsNewModal } from './WhatsNewModal';
@@ -36,6 +38,7 @@ const SHOW_LIBRARY_TAB = false;
 export const AppTabs: React.FC = () => {
   const { shouldShowAds } = useTrial();
   const { isAuthenticated, loading, user } = useAuth();
+  const { hasChosenLanguage } = useLanguage();
   const { hasEditableVideo } = useMediaSession();
   const authScreensOn = areAuthScreensEnabled();
   const mustSignIn =
@@ -44,7 +47,7 @@ export const AppTabs: React.FC = () => {
   const [whatsNewVersion, setWhatsNewVersion] = useState('');
 
   useEffect(() => {
-    if (loading || mustSignIn) return;
+    if (loading || mustSignIn || !hasChosenLanguage) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -59,7 +62,7 @@ export const AppTabs: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [loading, mustSignIn]);
+  }, [loading, mustSignIn, hasChosenLanguage]);
 
   const dismissWhatsNew = () => {
     setWhatsNewOpen(false);
@@ -67,6 +70,16 @@ export const AppTabs: React.FC = () => {
       void markWhatsNewSeen(whatsNewVersion);
     }
   };
+
+  if (!hasChosenLanguage) {
+    return (
+      <IonRouterOutlet>
+        <Route>
+          <LanguageSelect />
+        </Route>
+      </IonRouterOutlet>
+    );
+  }
 
   if (loading) {
     return (

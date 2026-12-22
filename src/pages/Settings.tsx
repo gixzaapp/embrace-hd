@@ -5,9 +5,11 @@ import { Capacitor } from '@capacitor/core';
 import { ApiError } from '../services/apiClient';
 import {
   AppHeader,
+  LanguageList,
   StatusLengthPicker,
   SubscriptionPlans,
   useAuth,
+  useLanguage,
   useTrial,
 } from '../ui';
 import {
@@ -37,6 +39,7 @@ function deleteAccountSubscriptionWarning(): string {
 
 const Settings: React.FC = () => {
   const { shouldShowAds, isSubscribed } = useTrial();
+  const { language, setLanguage, t } = useLanguage();
   const { user, isAuthenticated, isGuest, logout, deleteAccount } = useAuth();
   const accountName =
     isAuthenticated && !isGuest && user?.name?.trim()
@@ -118,6 +121,12 @@ const Settings: React.FC = () => {
                 </IonButton>
               ) : null}
             </div>
+          </section>
+
+          <section className="settings-section">
+            <h3 className="settings-section-title font-label-sm">{t('settings.language')}</h3>
+            <LanguageList selected={language} onSelect={setLanguage} />
+            <p className="settings-hint">{t('settings.languageHint')}</p>
           </section>
 
           <section className="settings-section">

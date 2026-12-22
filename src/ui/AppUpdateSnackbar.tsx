@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
-import { IonToast } from '@ionic/react';
+import { IonButton, IonModal } from '@ionic/react';
 import {
   appUpdateManager,
   type AppUpdatePrompt,
 } from '../services/appUpdateManager';
-import { useTrial } from './TrialProvider';
+import { useLanguage } from './LanguageProvider';
+import './AppUpdateSnackbar.css';
 
 /**
- * Non-blocking snackbar when Play Store (or App Store) has a newer build.
- * User can dismiss and keep using the app.
+ * Non-blocking update modal when Play Store (or App Store) has a newer build.
+ * User can tap Later and keep using the app.
  */
 export const AppUpdateSnackbar: React.FC = () => {
-  const { shouldShowAds } = useTrial();
+  const { t } = useLanguage();
   const [prompt, setPrompt] = useState<AppUpdatePrompt | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -22,39 +23,64 @@ export const AppUpdateSnackbar: React.FC = () => {
   }, []);
 
   const open = Boolean(prompt);
+  const isReady = prompt?.kind === 'ready';
+
+  const onLater = () => {
+    appUpdateManager.dismiss();
+    setPrompt(null);
+  };
+
+  const onPrimary = () => {
+    if (busy) return;
+    setBusy(true);
+    void appUpdateManager.acceptPrimaryAction().finally(() => setBusy(false));
+  };
 
   return (
-    <IonToast
-      className="eh-toast eh-toast--update"
+    <IonModal
       isOpen={open}
-      message={prompt?.message ?? ''}
-      duration={0}
-      position="bottom"
-      positionAnchor={shouldShowAds ? 'app-ad-footer' : 'app-tab-bar'}
-      buttons={[
-        {
-          text: 'Later',
-          role: 'cancel',
-          handler: () => {
-            appUpdateManager.dismiss();
-          },
-        },
-        {
-          text: busy ? '…' : prompt?.primaryLabel ?? 'Update',
-          handler: () => {
-            if (busy) return false;
-            setBusy(true);
-            void appUpdateManager
-              .acceptPrimaryAction()
-              .finally(() => setBusy(false));
-            return false;
-          },
-        },
-      ]}
-      onDidDismiss={() => {
-        // Only clear UI if manager already dismissed; avoid fighting Update action
-        if (!prompt) return;
-      }}
-    />
+      backdropDismiss
+      canDismiss
+      onDidDismiss={onLater}
+      className="app-update-modal"
+    >
+      <div
+        className="app-update-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="app-update-title"
+      >
+        <p className="app-update-eyebrow">{t('appUpdate.eyebrow')}</p>
+        <h2 id="app-update-title" className="app-update-title">
+          {isReady ? t('appUpdate.titleReady') : t('appUpdate.titleAvailable')}
+        </h2>
+        <p className="app-update-copy">
+          {isReady ? t('appUpdate.messageReady') : t('appUpdate.messageAvailable')}
+        </p>
+        <div className="app-update-actions">
+          <IonButton
+            expand="block"
+            fill="outline"
+            className="app-update-later"
+            disabled={busy}
+            onClick={onLater}
+          >
+            {t('appUpdate.later')}
+          </IonButton>
+          <IonButton
+            expand="block"
+            className="app-update-cta"
+            disabled={busy}
+            onClick={onPrimary}
+          >
+            {busy
+              ? '…'
+              : isReady
+                ? t('appUpdate.restart')
+                : t('appUpdate.update')}
+          </IonButton>
+        </div>
+      </div>
+    </IonModal>
   );
 };

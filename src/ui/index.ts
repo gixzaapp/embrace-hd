@@ -1,5 +1,7 @@
 export { TrialProvider, useTrial } from './TrialProvider';
 export { AuthProvider, useAuth } from './AuthProvider';
+export { LanguageProvider, useLanguage } from './LanguageProvider';
+export { LanguageList } from './LanguageList';
 export { MediaSessionProvider, useMediaSession } from './MediaSessionProvider';
 export { TrialCountdownBanner } from './TrialCountdownBanner';
 export { SubscriptionPlans } from './SubscriptionPlans';

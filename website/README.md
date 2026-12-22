@@ -31,3 +31,8 @@ Point `embraceapp.co.uk` (or `www`) at that host. Play Console / AdMob privacy l
 - `https://embraceapp.co.uk/delete-account.html` (Play Console account deletion URL)
 
 Contact email used on the site: `info@embraceapp.co.uk`.
+
+Store listings:
+
+- Google Play: `https://play.google.com/store/apps/details?id=uk.co.embraceapp.app`
+- App Store: `https://apps.apple.com/app/id6819474275`
