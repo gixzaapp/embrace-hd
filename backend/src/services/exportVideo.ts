@@ -6,7 +6,15 @@ import ffmpegPath from 'ffmpeg-static';
 import ffprobePath from '@ffprobe-installer/ffprobe';
 import { env } from '../config/env.js';
 import { HttpError } from '../middleware/errorHandler.js';
-import { isNoOpEditRecipe, type EditRecipe } from './editRecipe.js';
+import {
+  clampLogoCoord,
+  normalizeLogoScale,
+  isNoOpEditRecipe,
+  normalizeBrandFontSize,
+  normalizeBrandPhone,
+  normalizeBrandTextColor,
+  type EditRecipe,
+} from './editRecipe.js';
 
 export type ExportPreset = '720p' | '1080p';
 
@@ -22,7 +30,7 @@ export type X264EncodePreset = 'veryfast' | 'fast' | 'slow';
 export type ExportOptions = {
   inputPath: string;
   preset: ExportPresetChoice;
-  statusLengthSec: 30 | 60;
+  statusLengthSec: 30 | 60 | 90;
   /**
    * `status`  — ≤16MB @ ~2.2 Mbps (WhatsApp Status ceiling)
    * `chat-hd` — same encode params, larger size budget for HD chat → Forward
@@ -34,6 +42,8 @@ export type ExportOptions = {
   editRecipe?: EditRecipe;
   /** Local music file when editRecipe.soundMode === 'file'. */
   musicPath?: string;
+  /** Local logo image burned onto the video. */
+  logoPath?: string;
 };
 
 /**
@@ -76,7 +86,7 @@ export type ExportResult = {
   filename: string;
   sizeBytes: number;
   preset: ExportPreset;
-  statusLengthSec: 30 | 60;
+  statusLengthSec: 30 | 60 | 90;
   delivery: ExportDelivery;
   /** 0-based part index when splitting long videos */
   partIndex?: number;
@@ -89,6 +99,12 @@ export type ExportSegment = {
   startSec: number;
   lengthSec: number;
 };
+
+/** Longest video accepted for conversion. */
+export const STATUS_OUTPUT_MAX_SEC = 90;
+
+/** Longer videos are split into parts of this length, whatever the client sends. */
+export const STATUS_PART_SEC = 60;
 
 /**
  * Split a source duration into Status-length chunks (matches app timeline).
@@ -246,8 +262,8 @@ function runProcess(
   });
 }
 
-async function runFfmpeg(args: string[]): Promise<void> {
-  const bin = (ffmpegPath as unknown as string | null) ?? null;
+async function runFfmpeg(args: string[], binOverride?: string): Promise<void> {
+  const bin = binOverride || ((ffmpegPath as unknown as string | null) ?? null);
   if (!bin || typeof bin !== 'string') {
     throw new HttpError(500, 'ffmpeg-static binary not found');
   }
@@ -481,19 +497,62 @@ function edgeCropFilter(crop: NonNullable<EditRecipe['crop']>): string | null {
   return `crop=${widthExpr}:${heightExpr}:${xExpr}:${yExpr}`;
 }
 
+function escapeFilterPath(filePath: string): string {
+  return filePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+function escapeDrawText(text: string): string {
+  return text
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/:/g, '\\:')
+    .replace(/%/g, '\\%');
+}
+
+async function findBrandFont(): Promise<string | null> {
+  const candidates = [
+    process.env.BRAND_FONT_PATH,
+    'C:/Windows/Fonts/arial.ttf',
+    'C:/Windows/Fonts/segoeui.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+    '/usr/share/fonts/truetype/freefont/FreeSans.ttf',
+    '/System/Library/Fonts/Supplemental/Arial.ttf',
+  ].filter((value): value is string => Boolean(value));
+
+  for (const candidate of candidates) {
+    try {
+      await fsPromises.access(candidate);
+      return candidate;
+    } catch {
+      // try the next installed font
+    }
+  }
+  return null;
+}
+
 /**
- * Apply trim / edge crop / sound once, then feed the result into Status encode.
+ * Apply trim / edge crop / sound / brand once, then feed the result into Status encode.
  * Returns the (possibly new) input path and whether the caller should delete it.
  */
 async function preprocessEditRecipe(options: {
   inputPath: string;
   editRecipe?: EditRecipe;
   musicPath?: string;
+  logoPath?: string;
   sourceDurationSec?: number;
 }): Promise<{ inputPath: string; cleanupPath?: string }> {
   let recipe = options.editRecipe;
-  if (!recipe || isNoOpEditRecipe(recipe, options.sourceDurationSec)) {
+  const logoPath = options.logoPath;
+  const phone = normalizeBrandPhone(recipe?.phoneNumber);
+  if (
+    (!recipe || isNoOpEditRecipe(recipe, options.sourceDurationSec)) &&
+    !logoPath
+  ) {
     return { inputPath: options.inputPath };
+  }
+  if (!recipe) {
+    recipe = { soundMode: 'keep' };
   }
 
   if (recipe.soundMode === 'file' && !options.musicPath) {
@@ -513,6 +572,12 @@ async function preprocessEditRecipe(options: {
   }
 
   const cropVf = recipe.crop ? edgeCropFilter(recipe.crop) : null;
+  const fontPath = phone ? await findBrandFont() : null;
+  if (phone && !fontPath) {
+    console.warn('[Export] no brand font found — skipping phone overlay');
+  }
+  const burnPhone = Boolean(phone && fontPath);
+  const useBrandFilters = Boolean(logoPath || burnPhone);
   const args: string[] = ['-y', '-hide_banner', '-loglevel', 'error'];
 
   if (trimStart > 0.01) {
@@ -520,6 +585,7 @@ async function preprocessEditRecipe(options: {
   }
   args.push('-i', options.inputPath);
 
+  let nextInput = 1;
   if (recipe.soundMode === 'file' && options.musicPath) {
     const musicOffset = Math.max(0, recipe.musicOffsetSec ?? 0);
     if (musicOffset > 0.01) {
@@ -527,6 +593,7 @@ async function preprocessEditRecipe(options: {
     }
     // Loop short beds; -shortest caps to video length later.
     args.push('-stream_loop', '-1', '-i', options.musicPath);
+    nextInput += 1;
   } else if (recipe.soundMode === 'mute') {
     args.push(
       '-f',
@@ -534,13 +601,76 @@ async function preprocessEditRecipe(options: {
       '-i',
       'anullsrc=channel_layout=stereo:sample_rate=48000'
     );
+    nextInput += 1;
   }
+
+  if (logoPath) {
+    // No -loop: overlay holds the single frame, and the output still ends with the video.
+    args.push('-i', logoPath);
+    nextInput += 1;
+  }
+  const logoInput = logoPath ? nextInput - 1 : null;
 
   if (trimDuration != null) {
     args.push('-t', String(trimDuration));
   }
 
-  if (cropVf) {
+  // Logo size is relative to the final 9:16 picture, so it needs the video size.
+  let logoBox: { maxW: number; maxH: number } | null = null;
+  if (logoPath) {
+    const probe = await probeInput(options.inputPath);
+    if (probe) {
+      const size = displaySize(probe);
+      const crop = recipe.crop;
+      const w = size.width * (1 - ((crop?.left ?? 0) + (crop?.right ?? 0)) / 100);
+      const h = size.height * (1 - ((crop?.top ?? 0) + (crop?.bottom ?? 0)) / 100);
+      logoBox = {
+        maxW: Math.round(Math.min(w, (h * 9) / 16) * normalizeLogoScale(recipe.logoScale)),
+        maxH: Math.round(Math.min(h, (w * 16) / 9) * 0.5),
+      };
+    }
+  }
+
+  if (useBrandFilters) {
+    const filters: string[] = [];
+    // Cut to the 9:16 picture first so the logo and caption are never cropped off later.
+    const frameVf = "crop='trunc(min(iw,ih*9/16)/2)*2':'trunc(min(ih,iw*16/9)/2)*2'";
+    filters.push(`[0:v]${cropVf ? `${cropVf},` : ''}${frameVf}[vframe]`);
+    let videoLabel = 'vframe';
+    if (logoInput != null) {
+      const logoScaleVf = logoBox
+        ? `scale=w='trunc(min(${logoBox.maxW},${logoBox.maxH}*iw/ih)/2)*2':h=-2`
+        : 'scale=160:-2';
+      filters.push(`[${logoInput}:v]format=rgba,${logoScaleVf}[vlogo]`);
+      const logoX = clampLogoCoord(recipe.logoX);
+      const logoY = clampLogoCoord(recipe.logoY);
+      const overlayPos =
+        logoX != null && logoY != null
+          ? `x='min(W*${logoX}\\,W-w)':y='min(H*${logoY}\\,H-h)'`
+          : 'x=W*0.04:y=H-h-H*0.045';
+      filters.push(
+        `[${videoLabel}][vlogo]overlay=${overlayPos}:format=auto[vbrand]`
+      );
+      videoLabel = 'vbrand';
+    }
+    if (burnPhone && fontPath) {
+      const fontSize = normalizeBrandFontSize(recipe.phoneFontSize);
+      const fontColor = normalizeBrandTextColor(recipe.phoneColor);
+      const borderColor = fontColor === 'black' ? 'white@0.85' : 'black@0.75';
+      const drawText = escapeDrawText(phone).replace(/\n/g, '\\n');
+      filters.push(
+        `[${videoLabel}]drawtext=fontfile='${escapeFilterPath(fontPath)}':text='${drawText}':fontsize=${fontSize}:fontcolor=${fontColor}:borderw=2:bordercolor=${borderColor}:line_spacing=6:x=w-tw-w*0.04:y=h-th-h*0.05[vout]`
+      );
+      videoLabel = 'vout';
+    }
+    args.push('-filter_complex', filters.join(';'));
+    args.push('-map', `[${videoLabel}]`);
+    if (recipe.soundMode === 'keep') {
+      args.push('-map', '0:a?');
+    } else {
+      args.push('-map', '1:a:0');
+    }
+  } else if (cropVf) {
     args.push('-vf', cropVf);
   }
 
@@ -555,28 +685,11 @@ async function preprocessEditRecipe(options: {
     'yuv420p'
   );
 
-  if (recipe.soundMode === 'mute') {
+  if (recipe.soundMode === 'mute' || recipe.soundMode === 'file') {
+    if (!useBrandFilters) {
+      args.push('-map', '0:v:0', '-map', '1:a:0');
+    }
     args.push(
-      '-map',
-      '0:v:0',
-      '-map',
-      '1:a:0',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '192k',
-      '-ac',
-      '2',
-      '-ar',
-      '48000',
-      '-shortest'
-    );
-  } else if (recipe.soundMode === 'file') {
-    args.push(
-      '-map',
-      '0:v:0',
-      '-map',
-      '1:a:0',
       '-c:a',
       'aac',
       '-b:a',
@@ -590,6 +703,9 @@ async function preprocessEditRecipe(options: {
   } else {
     // keep original audio (re-encode for reliable trim/crop sync)
     args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-ar', '48000');
+    if (logoPath) {
+      args.push('-shortest');
+    }
   }
 
   args.push('-movflags', '+faststart', outPath);
@@ -597,17 +713,19 @@ async function preprocessEditRecipe(options: {
   console.log(
     `[Export] preprocess editRecipe sound=${recipe.soundMode}` +
       (cropVf ? ' crop' : '') +
-      (recipe.trim ? ` trim=${trimStart.toFixed(2)}+${(trimDuration ?? 0).toFixed(2)}s` : '')
+      (recipe.trim ? ` trim=${trimStart.toFixed(2)}+${(trimDuration ?? 0).toFixed(2)}s` : '') +
+      (logoPath ? ' logo' : '') +
+      (burnPhone ? ' phone' : '')
   );
 
-  await runFfmpeg(args);
+  await runFfmpeg(args, burnPhone ? process.env.TEXT_FFMPEG_PATH : undefined);
   return { inputPath: outPath, cleanupPath: outPath };
 }
 
 async function exportOneSegment(options: {
   inputPath: string;
   preset: ExportPreset;
-  statusLengthSec: 30 | 60;
+  statusLengthSec: 30 | 60 | 90;
   delivery: ExportDelivery;
   profile: EncodeProfile;
   probe: ProbeInfo | null;
@@ -717,8 +835,8 @@ async function exportOneSegment(options: {
 }
 
 /**
- * WhatsApp Status export — splits long videos into statusLengthSec chunks
- * (e.g. 50s source + 30s mode → part1 30s + part2 20s).
+ * WhatsApp Status export — videos up to 90s, split into 60s parts
+ * (e.g. 45s → one file, 90s → 60s + 30s).
  */
 export async function exportWhatsAppHd(
   options: ExportOptions
@@ -746,6 +864,7 @@ export async function exportWhatsAppHdSegments(
       inputPath: options.inputPath,
       editRecipe: options.editRecipe,
       musicPath: options.musicPath,
+      logoPath: options.logoPath,
       sourceDurationSec: sourceProbe?.durationSec,
     });
     workPath = pre.inputPath;
@@ -760,12 +879,24 @@ export async function exportWhatsAppHdSegments(
     const x264Preset = resolveX264Preset(options.x264Preset);
     const profile: EncodeProfile = { ...baseProfile, x264Preset };
 
-    const durationSec = probe?.durationSec || options.statusLengthSec;
-    const segments = buildExportSegments(durationSec, options.statusLengthSec);
+    const durationSec =
+      probe?.durationSec && probe.durationSec > 0
+        ? probe.durationSec
+        : STATUS_OUTPUT_MAX_SEC;
+    if (durationSec > STATUS_OUTPUT_MAX_SEC + 0.05) {
+      throw new HttpError(
+        400,
+        'Video is longer than 90 seconds. Trim it in the Edit tab, then convert again.'
+      );
+    }
+    const segments = buildExportSegments(
+      Math.min(durationSec, STATUS_OUTPUT_MAX_SEC),
+      STATUS_PART_SEC
+    );
     const jobId = randomUUID();
 
     console.log(
-      `[Export] ${segments.length} segment(s) ${preset} x264=${x264Preset} from ${durationSec.toFixed(1)}s source (chunk=${options.statusLengthSec}s)`
+      `[Export] ${segments.length} segment(s) ${preset} x264=${x264Preset} from ${durationSec.toFixed(1)}s source (chunk=${STATUS_PART_SEC}s)`
     );
 
     const results: ExportResult[] = [];

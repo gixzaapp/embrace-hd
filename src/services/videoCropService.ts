@@ -160,7 +160,7 @@ export async function cropEdgeVideo(
     const galleryItem = await saveExportToGallery({
       sourceUri: outputUri,
       title: options.title?.trim() || 'Cropped video',
-      statusLengthSec: 30,
+      statusLengthSec: 90,
     });
 
     options.onProgress?.({ status: 'done', percent: 100 });

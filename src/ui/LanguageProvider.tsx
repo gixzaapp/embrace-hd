@@ -12,7 +12,7 @@ import {
   getLanguageOption,
   type LanguageCode,
 } from '../core/languages';
-import { translate, type MessageKey } from '../i18n/messages';
+import { translate, type MessageKey, type MessageVars } from '../i18n/messages';
 import {
   applyDocumentLanguage,
   getSavedLanguage,
@@ -24,7 +24,7 @@ type LanguageContextValue = {
   language: LanguageCode;
   hasChosenLanguage: boolean;
   rtl: boolean;
-  t: (key: MessageKey) => string;
+  t: (key: MessageKey, vars?: MessageVars) => string;
   setLanguage: (code: LanguageCode) => void;
   confirmLanguage: (code: LanguageCode) => void;
 };
@@ -83,7 +83,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({
       language,
       hasChosenLanguage,
       rtl: Boolean(getLanguageOption(language).rtl),
-      t: (key) => translate(language, key),
+      t: (key, vars) => translate(language, key, vars),
       setLanguage,
       confirmLanguage,
     }),

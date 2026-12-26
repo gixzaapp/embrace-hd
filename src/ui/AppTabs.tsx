@@ -38,7 +38,7 @@ const SHOW_LIBRARY_TAB = false;
 export const AppTabs: React.FC = () => {
   const { shouldShowAds } = useTrial();
   const { isAuthenticated, loading, user } = useAuth();
-  const { hasChosenLanguage } = useLanguage();
+  const { hasChosenLanguage, t } = useLanguage();
   const { hasEditableVideo } = useMediaSession();
   const authScreensOn = areAuthScreensEnabled();
   const mustSignIn =
@@ -134,7 +134,7 @@ export const AppTabs: React.FC = () => {
         >
           <IonTabButton tab="home" href="/home" className="app-tab-button">
             <IonIcon icon={homeOutline} />
-            <IonLabel>Home</IonLabel>
+            <IonLabel>{t('tabs.home')}</IonLabel>
           </IonTabButton>
           <IonTabButton
             tab="edit"
@@ -143,17 +143,17 @@ export const AppTabs: React.FC = () => {
             disabled={!hasEditableVideo}
           >
             <IonIcon icon={createOutline} />
-            <IonLabel>Edit</IonLabel>
+            <IonLabel>{t('tabs.edit')}</IonLabel>
           </IonTabButton>
           {SHOW_LIBRARY_TAB ? (
             <IonTabButton tab="gallery" href="/gallery" className="app-tab-button">
               <IonIcon icon={imagesOutline} />
-              <IonLabel>Library</IonLabel>
+              <IonLabel>{t('tabs.library')}</IonLabel>
             </IonTabButton>
           ) : null}
           <IonTabButton tab="settings" href="/settings" className="app-tab-button">
             <IonIcon icon={settingsOutline} />
-            <IonLabel>Settings</IonLabel>
+            <IonLabel>{t('tabs.settings')}</IonLabel>
           </IonTabButton>
         </IonTabBar>
       </IonTabs>

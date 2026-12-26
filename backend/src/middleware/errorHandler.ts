@@ -18,6 +18,9 @@ export function errorHandler(
   _next: NextFunction
 ): void {
   if (err instanceof HttpError) {
+    if (err.status >= 500) {
+      console.error(`[API] ${err.status} ${_req.method} ${_req.path}: ${err.message}`);
+    }
     res.status(err.status).json({
       error: err.message,
       details: err.details,

@@ -48,7 +48,7 @@ export const TrialCountdownBanner: React.FC = () => {
         <p className="trial-banner-title">You can still convert</p>
         <p className="trial-banner-body">
           {IAP_UI_ENABLED
-            ? 'Your trial ended, but Embrace HD stays free with ads. Longer videos split into 30-second Status parts (e.g. 60s → 2 parts). Subscribe for 60-second Status and ad-free.'
+            ? 'Your trial ended, but Embrace HD stays free with ads. Videos up to 90 seconds can be converted. Longer videos need a trim in Edit.'
             : 'Your trial ended, but Embrace HD stays free with ads. Convert HD Status videos anytime.'}
         </p>
       </div>

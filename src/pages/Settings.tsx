@@ -1,33 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IonAlert, IonButton, IonContent, IonPage, IonToast } from '@ionic/react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { ApiError } from '../services/apiClient';
+import { formatSelectedLanguageLabel, getLanguageOption } from '../core/languages';
 import {
   AppHeader,
-  LanguageList,
-  StatusLengthPicker,
+  LanguagePickerModal,
+  PremiumMemberTag,
   SubscriptionPlans,
   useAuth,
   useLanguage,
   useTrial,
 } from '../ui';
-import {
-  getPreferredStatusLength,
-  setPreferredStatusLength,
-} from '../services/statusLengthPreference';
-import { IAP_UI_ENABLED, type StatusLengthSec } from '../core';
 import packageJson from '../../package.json';
 import './Settings.css';
 
 const FALLBACK_VERSION = packageJson.version || '1.0.0';
 
-function deleteAccountSubscriptionWarning(): string {
-  const base =
-    'This permanently deletes your Embrace HD account and the data stored for it, then signs you out. This cannot be undone.';
-  if (!IAP_UI_ENABLED) {
-    return base;
-  }
+function deleteAccountSubscriptionWarning(base: string): string {
   if (Capacitor.getPlatform() === 'ios') {
     return `${base} An App Store subscription is not cancelled here.`;
   }
@@ -44,11 +35,8 @@ const Settings: React.FC = () => {
   const accountName =
     isAuthenticated && !isGuest && user?.name?.trim()
       ? user.name.trim()
-      : 'Guest';
+      : t('settings.guest');
   const showAccountActions = isAuthenticated && !isGuest;
-  const [statusLengthSec, setStatusLengthSec] = useState<StatusLengthSec>(
-    getPreferredStatusLength
-  );
   const [toast, setToast] = useState<{ open: boolean; message: string }>({
     open: false,
     message: '',
@@ -57,6 +45,9 @@ const Settings: React.FC = () => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [appVersion, setAppVersion] = useState(FALLBACK_VERSION);
+  const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
+  const ignoreLanguageMenuClick = useRef(false);
+  const selectedLanguage = getLanguageOption(language);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -84,7 +75,7 @@ const Settings: React.FC = () => {
       setToast({
         open: true,
         message:
-          err instanceof ApiError ? err.message : 'Could not delete account',
+          err instanceof ApiError ? err.message : t('settings.deleteFailed'),
       });
     } finally {
       setDeleting(false);
@@ -99,10 +90,10 @@ const Settings: React.FC = () => {
       >
         <AppHeader />
         <div className="settings-body">
-          <h2 className="settings-heading">Settings</h2>
+          <h2 className="settings-heading">{t('settings.title')}</h2>
 
           <section className="settings-section">
-            <h3 className="settings-section-title font-label-sm">Account</h3>
+            <h3 className="settings-section-title font-label-sm">{t('settings.account')}</h3>
             <div className="settings-account">
               <p className="settings-account-name">{accountName}</p>
               {showAccountActions ? (
@@ -117,7 +108,7 @@ const Settings: React.FC = () => {
                   disabled={loggingOut || deleting}
                   onClick={() => void handleLogout()}
                 >
-                  {loggingOut ? 'Signing out…' : 'Sign out'}
+                  {loggingOut ? t('settings.signingOut') : t('settings.signOut')}
                 </IonButton>
               ) : null}
             </div>
@@ -125,53 +116,58 @@ const Settings: React.FC = () => {
 
           <section className="settings-section">
             <h3 className="settings-section-title font-label-sm">{t('settings.language')}</h3>
-            <LanguageList selected={language} onSelect={setLanguage} />
-            <p className="settings-hint">{t('settings.languageHint')}</p>
-          </section>
-
-          <section className="settings-section">
-            <h3 className="settings-section-title font-label-sm">Default status length</h3>
-            <StatusLengthPicker
-              value={statusLengthSec}
-              onChange={(next) => {
-                setStatusLengthSec(next);
-                setPreferredStatusLength(next);
-                setToast({
-                  open: true,
-                  message: `Default length set to ${next}s`,
-                });
+            <button
+              type="button"
+              className="settings-language-menu"
+              onClick={() => {
+                if (ignoreLanguageMenuClick.current) {
+                  ignoreLanguageMenuClick.current = false;
+                  return;
+                }
+                setLanguageMenuOpen(true);
               }}
-            />
-            <p className="settings-hint">
-              Used as the starting length on Home for new exports.
-            </p>
+            >
+              <span className="settings-language-menu-copy">
+                <span className="settings-language-menu-label">{t('settings.language')}</span>
+                <span
+                  className="settings-language-menu-value"
+                  lang={selectedLanguage.code}
+                >
+                  {formatSelectedLanguageLabel(language)}
+                </span>
+              </span>
+              <span className="settings-language-menu-chevron" aria-hidden>
+                chevron_right
+              </span>
+            </button>
           </section>
 
-          {IAP_UI_ENABLED ? (
-            <section className="settings-section">
-              <h3 className="settings-section-title font-label-sm">
-                {isSubscribed ? 'Subscription' : 'Unlock Premium'}
-              </h3>
+          <section className="settings-section">
+            <h3 className="settings-section-title font-label-sm">
+              {isSubscribed ? t('settings.subscription') : t('settings.unlockPremium')}
+            </h3>
+            {isSubscribed ? (
+              <PremiumMemberTag variant="card" />
+            ) : (
               <SubscriptionPlans forceShow />
-            </section>
-          ) : null}
+            )}
+          </section>
 
           <section className="settings-section">
-            <h3 className="settings-section-title font-label-sm">About EmbraceHD</h3>
+            <h3 className="settings-section-title font-label-sm">{t('settings.about')}</h3>
             <div className="settings-about">
               <p className="settings-about-copy">
-                Create WhatsApp Status–ready HD video — crop, trim, and sound on
-                device, then convert and share.
+                {t('settings.aboutCopy')}
               </p>
               <p className="settings-about-version">
-                Version <strong>{appVersion}</strong>
+                {t('settings.version')} <strong>{appVersion}</strong>
               </p>
             </div>
           </section>
 
           {showAccountActions ? (
             <section className="settings-section">
-              <h3 className="settings-section-title font-label-sm">Danger zone</h3>
+              <h3 className="settings-section-title font-label-sm">{t('settings.danger')}</h3>
               <IonButton
                 expand="block"
                 fill="clear"
@@ -180,10 +176,10 @@ const Settings: React.FC = () => {
                 disabled={deleting || loggingOut}
                 onClick={() => setConfirmDelete(true)}
               >
-                {deleting ? 'Deleting account…' : 'Delete account'}
+                {deleting ? t('settings.deleting') : t('settings.delete')}
               </IonButton>
               <p className="settings-hint settings-hint--tight">
-                Permanently deletes this account and signs you out.
+                {t('settings.deleteHint')}
               </p>
             </section>
           ) : null}
@@ -191,11 +187,11 @@ const Settings: React.FC = () => {
 
         <IonAlert
           isOpen={confirmDelete}
-          header="Delete account?"
-          message={deleteAccountSubscriptionWarning()}
+          header={t('settings.deleteConfirm')}
+          message={deleteAccountSubscriptionWarning(t('settings.deleteBody'))}
           buttons={[
-            { text: 'Cancel', role: 'cancel' },
-            { text: 'Continue', role: 'destructive' },
+            { text: t('settings.cancel'), role: 'cancel' },
+            { text: t('settings.continue'), role: 'destructive' },
           ]}
           onDidDismiss={(ev) => {
             setConfirmDelete(false);
@@ -215,6 +211,20 @@ const Settings: React.FC = () => {
           onDidDismiss={() => setToast((t) => ({ ...t, open: false }))}
         />
       </IonContent>
+
+      <LanguagePickerModal
+        open={languageMenuOpen}
+        selected={language}
+        onSelect={(code) => {
+          ignoreLanguageMenuClick.current = true;
+          setLanguage(code);
+          window.setTimeout(() => {
+            setLanguageMenuOpen(false);
+            ignoreLanguageMenuClick.current = false;
+          }, 150);
+        }}
+        onDismiss={() => setLanguageMenuOpen(false)}
+      />
     </IonPage>
   );
 };

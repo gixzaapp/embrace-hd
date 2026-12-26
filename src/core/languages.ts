@@ -1,9 +1,6 @@
 /**
  * App languages. Add a row here (and strings in src/i18n/messages.ts)
  * to offer another language on the first-run picker and in Settings.
- *
- * Initial set follows AdMob countries: Indonesia, India, UK, Malaysia,
- * Pakistan, Nigeria, Uganda.
  */
 
 export type LanguageCode = 'en' | 'id' | 'hi' | 'ms' | 'ur';
@@ -12,9 +9,6 @@ export type LanguageOption = {
   code: LanguageCode;
   /** Native script name shown on the picker */
   nativeName: string;
-  englishName: string;
-  /** Countries this language was added for (hint only) */
-  countries: string;
   rtl?: boolean;
 };
 
@@ -22,32 +16,22 @@ export const LANGUAGES: readonly LanguageOption[] = [
   {
     code: 'id',
     nativeName: 'Bahasa Indonesia',
-    englishName: 'Indonesian',
-    countries: 'Indonesia',
   },
   {
     code: 'hi',
     nativeName: 'हिन्दी',
-    englishName: 'Hindi',
-    countries: 'India',
   },
   {
     code: 'en',
     nativeName: 'English',
-    englishName: 'English',
-    countries: 'UK, Nigeria, Uganda',
   },
   {
     code: 'ms',
     nativeName: 'Bahasa Melayu',
-    englishName: 'Malay',
-    countries: 'Malaysia',
   },
   {
     code: 'ur',
     nativeName: 'اردو',
-    englishName: 'Urdu',
-    countries: 'Pakistan',
     rtl: true,
   },
 ] as const;
@@ -62,6 +46,13 @@ export function isLanguageCode(value: string | null | undefined): value is Langu
 
 export function getLanguageOption(code: LanguageCode): LanguageOption {
   return LANGUAGES.find((item) => item.code === code) ?? LANGUAGES[2];
+}
+
+/** Settings menu value, e.g. हिन्दी (Language). English stays English. */
+export function formatSelectedLanguageLabel(code: LanguageCode): string {
+  const nativeName = getLanguageOption(code).nativeName;
+  if (code === 'en') return nativeName;
+  return `${nativeName} (Language)`;
 }
 
 /** Map a device locale (e.g. id-ID) to a supported language. */

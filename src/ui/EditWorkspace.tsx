@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,17 +14,35 @@ import {
   IonAccordionGroup,
   IonIcon,
   IonItem,
+  IonTextarea,
   IonLabel,
   IonRange,
 } from '@ionic/react';
 import { pauseOutline, playOutline } from 'ionicons/icons';
 import type { MediaSource } from '../core';
+import { useLanguage } from './LanguageProvider';
 import {
+  BRAND_TEXT_COLORS,
+  DEFAULT_BRAND_FONT_SIZE,
+  DEFAULT_BRAND_TEXT_COLOR,
+  DEFAULT_LOGO_POSITION,
+  DEFAULT_LOGO_SCALE,
+  MAX_BRAND_FONT_SIZE,
+  MAX_LOGO_SCALE,
+  MIN_BRAND_FONT_SIZE,
+  MIN_LOGO_SCALE,
   formatTrimTime,
   getSessionEditRecipe,
   hasCropInsets,
   mediaDisplaySrc,
+  normalizeBrandFontSize,
+  normalizeBrandPhone,
+  normalizeBrandTextColor,
+  normalizeLogoPosition,
+  normalizeLogoScale,
+  type BrandTextColor,
   pickAudioFile,
+  pickImageFile,
   probeAudioDurationSec,
   probeVideoDurationSec,
   type CropInsets,
@@ -38,6 +57,22 @@ function previewSrc(uri: string): string {
   return Capacitor.isNativePlatform() ? Capacitor.convertFileSrc(uri) : uri;
 }
 
+function clampLogoInFrame(
+  x: number,
+  y: number,
+  frame: HTMLElement,
+  logoEl: HTMLElement
+): { x: number; y: number } {
+  const fw = Math.max(1, frame.clientWidth);
+  const fh = Math.max(1, frame.clientHeight);
+  const maxX = Math.max(0, (fw - logoEl.offsetWidth) / fw);
+  const maxY = Math.max(0, (fh - logoEl.offsetHeight) / fh);
+  return {
+    x: Math.min(maxX, Math.max(0, x)),
+    y: Math.min(maxY, Math.max(0, y)),
+  };
+}
+
 const DEFAULT_INSETS: CropInsets = {
   top: 0,
   bottom: 0,
@@ -45,11 +80,11 @@ const DEFAULT_INSETS: CropInsets = {
   right: 0,
 };
 
-const EDGE_FIELDS: { key: keyof CropInsets; label: string }[] = [
-  { key: 'top', label: 'Top' },
-  { key: 'bottom', label: 'Bottom' },
-  { key: 'left', label: 'Left' },
-  { key: 'right', label: 'Right' },
+const EDGE_FIELDS: { key: keyof CropInsets }[] = [
+  { key: 'top' },
+  { key: 'bottom' },
+  { key: 'left' },
+  { key: 'right' },
 ];
 
 export type EditWorkspaceHandle = {
@@ -72,7 +107,15 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
     { source, disabled, onChangeSource, onToast, onRecipeChange },
     ref
   ) {
+    const { t } = useLanguage();
     const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+    const previewFrameRef = useRef<HTMLDivElement | null>(null);
+    const logoPreviewRef = useRef<HTMLImageElement | null>(null);
+    const logoDragRef = useRef<{
+      pointerId: number;
+      grabX: number;
+      grabY: number;
+    } | null>(null);
     const musicPreviewRef = useRef<HTMLAudioElement | null>(null);
 
     const [insets, setInsets] = useState<CropInsets>(DEFAULT_INSETS);
@@ -91,6 +134,16 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
       durationSec: number;
     } | null>(null);
     const [musicOffsetSec, setMusicOffsetSec] = useState(0);
+    const [logo, setLogo] = useState<{ uri: string; name: string } | null>(null);
+    const [logoPos, setLogoPos] = useState(DEFAULT_LOGO_POSITION);
+    const [logoScale, setLogoScale] = useState(DEFAULT_LOGO_SCALE);
+    const [logoAspect, setLogoAspect] = useState(1);
+    const [phoneNumber, setPhoneNumber] = useState('');
+    const [phoneColor, setPhoneColor] = useState<BrandTextColor>(
+      DEFAULT_BRAND_TEXT_COLOR
+    );
+    const [phoneFontSize, setPhoneFontSize] = useState(DEFAULT_BRAND_FONT_SIZE);
+    const [readyUri, setReadyUri] = useState<string | null>(null);
     const [previewPlaying, setPreviewPlaying] = useState(true);
     const fileMusicWindowRef = useRef({ start: 0, window: 0.5 });
     const soundModeRef = useRef(soundMode);
@@ -254,6 +307,7 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
     useEffect(() => {
       stopMusicPreview();
       setOpenAccordion(undefined);
+      setReadyUri(null);
       if (!source.uri) return;
 
       const saved = getSessionEditRecipe();
@@ -293,13 +347,30 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
         } else {
           setCustomMusic(null);
         }
+        setLogo(
+          saved.logoUri
+            ? { uri: saved.logoUri, name: saved.logoName ?? 'Logo' }
+            : null
+        );
+        setLogoPos(normalizeLogoPosition(saved.logoX, saved.logoY));
+        setLogoScale(normalizeLogoScale(saved.logoScale));
+        setPhoneNumber(normalizeBrandPhone(saved.phoneNumber));
+        setPhoneColor(normalizeBrandTextColor(saved.phoneColor));
+        setPhoneFontSize(normalizeBrandFontSize(saved.phoneFontSize));
       } else {
         setInsets(DEFAULT_INSETS);
         setCustomMusic(null);
         setMusicOffsetSec(0);
         setSoundMode('keep');
         setTrimRange({ lower: 0, upper: 30 });
+        setLogo(null);
+        setLogoPos(DEFAULT_LOGO_POSITION);
+        setLogoScale(DEFAULT_LOGO_SCALE);
+        setPhoneNumber('');
+        setPhoneColor(DEFAULT_BRAND_TEXT_COLOR);
+        setPhoneFontSize(DEFAULT_BRAND_FONT_SIZE);
       }
+      setReadyUri(source.uri);
 
       void (async () => {
         let sec = 0;
@@ -490,6 +561,37 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
       [stopMusicPreview]
     );
 
+    // Same limit as the server: the logo is never taller than half the video.
+    const logoWidth = Math.min(logoScale, 0.5 * logoAspect * (16 / 9));
+
+    // A bigger logo must not hang off the edge of the video.
+    useLayoutEffect(() => {
+      const frame = previewFrameRef.current;
+      const logoEl = logoPreviewRef.current;
+      if (!frame || !logoEl) return;
+      setLogoPos((prev) => {
+        const next = clampLogoInFrame(prev.x, prev.y, frame, logoEl);
+        return next.x === prev.x && next.y === prev.y ? prev : next;
+      });
+    }, [logoWidth]);
+
+    const onPickLogo = async () => {
+      if (disabled) return;
+      try {
+        const picked = await pickImageFile();
+        setLogo({ uri: picked.uri, name: picked.name });
+        setLogoPos((prev) => (logo ? prev : DEFAULT_LOGO_POSITION));
+        setLogoScale((prev) => (logo ? prev : DEFAULT_LOGO_SCALE));
+      } catch (err) {
+        if (err instanceof Error && /cancel|dismiss|abort|No image selected/i.test(err.message)) {
+          return;
+        }
+        onToast?.(
+          err instanceof Error ? err.message : t('edit.logoFailed')
+        );
+      }
+    };
+
     const onPickMusicFile = async () => {
       if (disabled) return;
       try {
@@ -527,7 +629,7 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
           return;
         }
         onToast?.(
-          err instanceof Error ? err.message : 'Could not open audio file'
+          err instanceof Error ? err.message : t('edit.audioFailed')
         );
       }
     };
@@ -561,6 +663,16 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
         musicName: soundMode === 'file' ? customMusic?.name : undefined,
         musicDurationSec:
           soundMode === 'file' ? customMusic?.durationSec : undefined,
+        logoUri: logo?.uri,
+        logoName: logo?.name,
+        logoX: logo ? logoPos.x : undefined,
+        logoY: logo ? logoPos.y : undefined,
+        logoScale: logo ? logoScale : undefined,
+        phoneNumber: normalizeBrandPhone(phoneNumber) || undefined,
+        phoneColor: normalizeBrandPhone(phoneNumber) ? phoneColor : undefined,
+        phoneFontSize: normalizeBrandPhone(phoneNumber)
+          ? phoneFontSize
+          : undefined,
       };
     };
 
@@ -584,15 +696,25 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
         durationSec,
         insets,
         musicOffsetSec,
+        logo,
+        logoPos,
+        logoScale,
+        phoneNumber,
+        phoneColor,
+        phoneFontSize,
         stopMusicPreview,
       ]
     );
 
     useEffect(() => {
+      // Wait until session edits are restored, otherwise the first empty paint
+      // overwrites logo, phone, crop, trim, and sound.
+      if (!source.uri || readyUri !== source.uri) return;
       onRecipeChange?.(buildEditRecipe());
       // eslint-disable-next-line react-hooks/exhaustive-deps -- sync whenever recipe inputs change
     }, [
       onRecipeChange,
+      readyUri,
       source.uri,
       soundMode,
       customMusic,
@@ -600,12 +722,18 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
       durationSec,
       insets,
       musicOffsetSec,
+      logo,
+      logoPos,
+      logoScale,
+      phoneNumber,
+      phoneColor,
+      phoneFontSize,
     ]);
 
     return (
       <div className="crop-workspace glass-card">
         <div className="crop-workspace-head">
-          <p className="crop-source-name">{source.name ?? 'Selected video'}</p>
+          <p className="crop-source-name">{source.name ?? t('edit.selectedVideo')}</p>
           {onChangeSource ? (
             <button
               type="button"
@@ -613,13 +741,13 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
               onClick={onChangeSource}
               disabled={disabled}
             >
-              Change
+              {t('edit.change')}
             </button>
           ) : null}
         </div>
 
         <div className="crop-preview-stage">
-          <div className="crop-preview-frame">
+          <div className="crop-preview-frame" ref={previewFrameRef}>
             <video
               key={videoSrc}
               ref={previewVideoRef}
@@ -648,10 +776,91 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
                 />
               </>
             ) : null}
+            {logo || normalizeBrandPhone(phoneNumber) ? (
+              <div className="brand-preview-overlay">
+                {logo ? (
+                  <img
+                    ref={logoPreviewRef}
+                    className="brand-preview-logo"
+                    src={previewSrc(logo.uri)}
+                    alt=""
+                    draggable={false}
+                    style={{
+                      left: `${logoPos.x * 100}%`,
+                      top: `${logoPos.y * 100}%`,
+                      width: `${logoWidth * 100}%`,
+                    }}
+                    onLoad={() => {
+                      const frame = previewFrameRef.current;
+                      const logoEl = logoPreviewRef.current;
+                      if (!frame || !logoEl) return;
+                      const image = logoEl as HTMLImageElement;
+                      if (image.naturalWidth && image.naturalHeight) {
+                        setLogoAspect(image.naturalWidth / image.naturalHeight);
+                      }
+                      setLogoPos((prev) =>
+                        clampLogoInFrame(prev.x, prev.y, frame, logoEl)
+                      );
+                    }}
+                    onPointerDown={(event) => {
+                      if (disabled) return;
+                      const frame = previewFrameRef.current;
+                      const logoEl = logoPreviewRef.current;
+                      if (!frame || !logoEl) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const logoRect = logoEl.getBoundingClientRect();
+                      logoDragRef.current = {
+                        pointerId: event.pointerId,
+                        grabX: event.clientX - logoRect.left,
+                        grabY: event.clientY - logoRect.top,
+                      };
+                      logoEl.setPointerCapture(event.pointerId);
+                    }}
+                    onPointerMove={(event) => {
+                      const drag = logoDragRef.current;
+                      const frame = previewFrameRef.current;
+                      const logoEl = logoPreviewRef.current;
+                      if (!drag || drag.pointerId !== event.pointerId || !frame || !logoEl) {
+                        return;
+                      }
+                      event.preventDefault();
+                      const frameRect = frame.getBoundingClientRect();
+                      const nextX = (event.clientX - frameRect.left - drag.grabX) / frameRect.width;
+                      const nextY = (event.clientY - frameRect.top - drag.grabY) / frameRect.height;
+                      setLogoPos(clampLogoInFrame(nextX, nextY, frame, logoEl));
+                    }}
+                    onPointerUp={(event) => {
+                      if (logoDragRef.current?.pointerId === event.pointerId) {
+                        logoDragRef.current = null;
+                      }
+                    }}
+                    onPointerCancel={(event) => {
+                      if (logoDragRef.current?.pointerId === event.pointerId) {
+                        logoDragRef.current = null;
+                      }
+                    }}
+                  />
+                ) : null}
+                {normalizeBrandPhone(phoneNumber) ? (
+                  <span
+                    className={`brand-preview-phone${
+                      phoneColor === 'black' ? ' brand-preview-phone--black' : ''
+                    }`}
+                    style={{
+                      color: phoneColor,
+                      fontSize: `${Math.max(9, Math.round(phoneFontSize * 0.42))}px`,
+                    }}
+                  >
+                    {normalizeBrandPhone(phoneNumber)}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             <button
               type="button"
               className="crop-preview-toggle"
-              aria-label={previewPlaying ? 'Pause preview' : 'Play preview'}
+              aria-label={previewPlaying ? t('edit.pause') : t('edit.play')}
               disabled={disabled}
               onClick={togglePreviewPlayback}
             >
@@ -677,15 +886,15 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
           <IonAccordion value="crop" className="crop-accordion">
             <IonItem slot="header" className="crop-accordion-header" lines="none">
               <IonLabel>
-                <h3>Crop edges</h3>
-                <p>Crop the frame from any edge</p>
+                <h3>{t('edit.crop')}</h3>
+                <p>{t('edit.cropHint')}</p>
               </IonLabel>
             </IonItem>
             <div className="crop-accordion-body" slot="content">
-              {EDGE_FIELDS.map(({ key, label }) => (
+              {EDGE_FIELDS.map(({ key }) => (
                 <div key={key} className="crop-edge-row">
                   <span className="crop-edge-label">
-                    {label}
+                    {t(`edit.${key}`)}
                     <strong>{insets[key]}%</strong>
                   </span>
                   <IonRange
@@ -709,23 +918,34 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
           <IonAccordion value="trim" className="crop-accordion">
             <IonItem slot="header" className="crop-accordion-header" lines="none">
               <IonLabel>
-                <h3>Cut / Trim</h3>
-                <p>Keep only part of the timeline</p>
+                <h3>{t('edit.trim')}</h3>
+                <p>{t('edit.trimHint')}</p>
               </IonLabel>
             </IonItem>
             <div className="crop-accordion-body" slot="content">
               <div className="crop-edge-label crop-trim-label">
                 <span>
-                  Start <strong>{formatTrimTime(trimRange.lower)}</strong>
+                  {t('edit.start')} <strong>{formatTrimTime(trimRange.lower)}</strong>
                 </span>
                 <span>
-                  End <strong>{formatTrimTime(trimRange.upper)}</strong>
+                  {t('edit.end')} <strong>{formatTrimTime(trimRange.upper)}</strong>
                 </span>
               </div>
               <p className="crop-trim-meta">
-                Keep {formatTrimTime(Math.max(0, trimRange.upper - trimRange.lower))}
-                {durationSec > 0 ? ` of ${formatTrimTime(durationSec)}` : ''}
+                {durationSec > 0
+                  ? t('edit.keepOf', {
+                      keep: formatTrimTime(Math.max(0, trimRange.upper - trimRange.lower)),
+                      total: formatTrimTime(durationSec),
+                    })
+                  : t('edit.keep', {
+                      time: formatTrimTime(Math.max(0, trimRange.upper - trimRange.lower)),
+                    })}
               </p>
+              {trimRange.upper - trimRange.lower > 90.05 ? (
+                <p className="crop-trim-meta" role="status">
+                  {t('edit.trim90')}
+                </p>
+              ) : null}
               <IonRange
                 dualKnobs
                 min={0}
@@ -755,11 +975,130 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
             </div>
           </IonAccordion>
 
+          <IonAccordion value="brand" className="crop-accordion">
+            <IonItem slot="header" className="crop-accordion-header" lines="none">
+              <IonLabel>
+                <h3>{t('edit.brand')}</h3>
+                <p>{t('edit.brandHint')}</p>
+              </IonLabel>
+            </IonItem>
+            <div className="crop-accordion-body" slot="content">
+              <button
+                type="button"
+                className={`sound-file-btn${logo ? ' sound-file-btn--active' : ''}`}
+                disabled={disabled}
+                onClick={() => void onPickLogo()}
+              >
+                {logo?.name ? t('edit.changeLogo', { name: logo.name }) : t('edit.selectLogo')}
+              </button>
+              {logo ? (
+                <div className="brand-logo-row">
+                  <img
+                    className="brand-logo-thumb"
+                    src={previewSrc(logo.uri)}
+                    alt={t('edit.selectedLogo')}
+                  />
+                  <button
+                    type="button"
+                    className="brand-remove-btn"
+                    disabled={disabled}
+                    onClick={() => {
+                      setLogo(null);
+                      setLogoPos(DEFAULT_LOGO_POSITION);
+                      setLogoScale(DEFAULT_LOGO_SCALE);
+                    }}
+                  >
+                    {t('edit.removeLogo')}
+                  </button>
+                </div>
+              ) : null}
+              {logo ? (
+                <div className="crop-edge-row">
+                  <span className="crop-edge-label">
+                    {t('edit.logoSize')}
+                    <strong>{Math.round(logoScale * 100)}%</strong>
+                  </span>
+                  <IonRange
+                    min={Math.round(MIN_LOGO_SCALE * 100)}
+                    max={Math.round(MAX_LOGO_SCALE * 100)}
+                    step={1}
+                    value={Math.round(logoScale * 100)}
+                    disabled={disabled}
+                    onIonInput={(e) => {
+                      const v = Number(e.detail.value);
+                      if (Number.isNaN(v)) return;
+                      setLogoScale(normalizeLogoScale(v / 100));
+                    }}
+                    className="crop-range"
+                  />
+                </div>
+              ) : null}
+              <p className="crop-trim-meta">
+                {t('edit.logoHint')}
+              </p>
+
+              <p className="sound-music-heading">{t('edit.phone')}</p>
+              <IonTextarea
+                className="brand-phone-input"
+                autoGrow
+                rows={3}
+                maxlength={160}
+                placeholder={t('edit.phonePlaceholder')}
+                value={phoneNumber}
+                disabled={disabled}
+                onIonInput={(e) =>
+                  setPhoneNumber(String(e.detail.value ?? ''))
+                }
+                onIonBlur={() =>
+                  setPhoneNumber((prev) => normalizeBrandPhone(prev))
+                }
+              />
+              <p className="crop-trim-meta">
+                {t('edit.phoneHint')}
+              </p>
+              <p className="sound-music-heading">{t('edit.phoneColor')}</p>
+              <div className="brand-color-row" role="listbox" aria-label={t('edit.phoneColor')}>
+                {BRAND_TEXT_COLORS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`brand-color-swatch brand-color-swatch--${color}${
+                      phoneColor === color ? ' brand-color-swatch--active' : ''
+                    }`}
+                    aria-label={color}
+                    aria-selected={phoneColor === color}
+                    disabled={disabled}
+                    onClick={() => setPhoneColor(color)}
+                  />
+                ))}
+              </div>
+              <div className="crop-edge-row">
+                <span className="crop-edge-label">
+                  {t('edit.phoneSize')}
+                  <strong>{phoneFontSize}</strong>
+                </span>
+                <IonRange
+                  min={MIN_BRAND_FONT_SIZE}
+                  max={MAX_BRAND_FONT_SIZE}
+                  step={1}
+                  value={phoneFontSize}
+                  disabled={disabled}
+                  onIonInput={(e) => {
+                    const v = Number(e.detail.value);
+                    if (Number.isNaN(v)) return;
+                    setPhoneFontSize(normalizeBrandFontSize(v));
+                  }}
+                  className="crop-range"
+                />
+              </div>
+            </div>
+          </IonAccordion>
+
           <IonAccordion value="sound" className="crop-accordion">
             <IonItem slot="header" className="crop-accordion-header" lines="none">
               <IonLabel>
-                <h3>Sound</h3>
-                <p>Keep original sound, mute, or add music from a file</p>
+                <h3>{t('edit.sound')}</h3>
+                <p>{t('edit.soundHint')}</p>
               </IonLabel>
             </IonItem>
             <div className="crop-accordion-body" slot="content">
@@ -795,20 +1134,20 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
                   }
                 }}
               >
-                <span className="sound-mute-btn-label">Mute video</span>
+                <span className="sound-mute-btn-label">{t('edit.mute')}</span>
                 <span className="sound-mute-btn-state">
-                  {soundMode === 'mute' || soundMode === 'file' ? 'On' : 'Off'}
+                  {soundMode === 'mute' || soundMode === 'file' ? t('edit.on') : t('edit.off')}
                 </span>
               </button>
               <p className="crop-trim-meta">
                 {soundMode === 'file'
-                  ? 'Original audio is muted — your file music plays in the preview.'
+                  ? t('edit.muteFile')
                   : soundMode === 'mute'
-                    ? 'Mute is on — Convert will remove original audio.'
-                    : 'Mute is off — preview plays the imported video’s original audio.'}
+                    ? t('edit.muteOn')
+                    : t('edit.muteOff')}
               </p>
 
-              <p className="sound-music-heading">From your files</p>
+              <p className="sound-music-heading">{t('edit.fromFiles')}</p>
               <button
                 type="button"
                 className={`sound-file-btn${
@@ -818,26 +1157,27 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
                 onClick={() => void onPickMusicFile()}
               >
                 {customMusic?.name
-                  ? `Change music · ${customMusic.name}`
-                  : 'Select music from device'}
+                  ? t('edit.changeMusic', { name: customMusic.name })
+                  : t('edit.selectMusic')}
               </button>
               {soundMode === 'file' && customMusic ? (
                 <div className="sound-file-seek">
                   <div className="crop-edge-label crop-trim-label">
                     <span>
-                      Audio start{' '}
+                      {t('edit.audioStart')}{' '}
                       <strong>{formatTrimTime(musicOffsetSec)}</strong>
                     </span>
                     <span>
-                      Use <strong>{formatTrimTime(trimDurationSec)}</strong>
+                      {t('edit.use')} <strong>{formatTrimTime(trimDurationSec)}</strong>
                     </span>
                   </div>
                   <p className="crop-trim-meta">
-                    Matches your Cut/Trim length
-                    {customMusic.durationSec > 0
-                      ? ` · track ${formatTrimTime(customMusic.durationSec)}`
-                      : ''}
-                    . Drag to choose which part of the song to use.
+                    {t('edit.matchesTrim', {
+                      track:
+                        customMusic.durationSec > 0
+                          ? t('edit.track', { time: formatTrimTime(customMusic.durationSec) })
+                          : '',
+                    })}
                   </p>
                   <IonRange
                     min={0}
@@ -862,7 +1202,7 @@ export const EditWorkspace = forwardRef<EditWorkspaceHandle, Props>(
                       playFileMusicPreview(customMusic.uri, musicOffsetSec)
                     }
                   >
-                    Preview audio segment
+                    {t('edit.previewAudio')}
                   </button>
                 </div>
               ) : null}

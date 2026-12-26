@@ -57,6 +57,59 @@ export type PickedAudioFile = {
   durationSec: number;
 };
 
+export type PickedImageFile = {
+  uri: string;
+  name: string;
+  mimeType?: string;
+};
+
+/**
+ * Pick a logo image from the device for Edit → Brand.
+ */
+export async function pickImageFile(): Promise<PickedImageFile> {
+  const result = await FilePicker.pickFiles({
+    types: ['image/png', 'image/jpeg', 'image/webp', 'image/*'],
+    limit: 1,
+  });
+
+  const file = result.files[0];
+  if (!file) {
+    throw new Error('No image selected');
+  }
+
+  const mimeType = file.mimeType || undefined;
+  if (mimeType && !mimeType.startsWith('image/')) {
+    throw new Error('Please select a logo image');
+  }
+
+  const path = file.path;
+  if (!path && !file.blob) {
+    throw new Error('Could not access the selected image');
+  }
+
+  let localUri: string;
+  if (path) {
+    const rawUri =
+      path.startsWith('file:') || path.startsWith('content:')
+        ? path
+        : `file://${path}`;
+    localUri = await ensureLocalMediaFile(rawUri, mimeType);
+  } else if (file.blob) {
+    if (file.blob.size > 8 * 1024 * 1024) {
+      throw new Error('Logo image must be 8 MB or smaller');
+    }
+    localUri = URL.createObjectURL(file.blob);
+  } else {
+    throw new Error('Could not access the selected image');
+  }
+
+  return {
+    uri: localUri,
+    name: file.name || 'Logo',
+    mimeType,
+  };
+}
+
 /**
  * Pick an audio file from the device for Edit → Sound.
  */

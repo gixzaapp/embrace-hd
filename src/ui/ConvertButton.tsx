@@ -1,3 +1,4 @@
+import { useLanguage } from './LanguageProvider';
 import './ConvertButton.css';
 
 type ConvertButtonProps = {
@@ -10,11 +11,14 @@ type ConvertButtonProps = {
 
 export const ConvertButton: React.FC<ConvertButtonProps> = ({
   label,
-  sublabel = 'Auto HD · 30s / 60s',
+  sublabel,
   disabled,
   busy,
   onClick,
-}) => (
+}) => {
+  const { t } = useLanguage();
+  const resolvedSublabel = sublabel ?? t('home.convertSub');
+  return (
   <div className="convert-wrap">
     <button
       type="button"
@@ -29,8 +33,9 @@ export const ConvertButton: React.FC<ConvertButtonProps> = ({
       >
         {busy ? 'progress_activity' : 'auto_awesome'}
       </span>
-      <span className="convert-btn-label">{busy ? 'Processing…' : label}</span>
+      <span className="convert-btn-label">{busy ? t('home.convertBusy') : label}</span>
     </button>
-    {sublabel ? <p className="convert-sub font-label-sm">{sublabel}</p> : null}
+    {resolvedSublabel ? <p className="convert-sub font-label-sm">{resolvedSublabel}</p> : null}
   </div>
-);
+  );
+};

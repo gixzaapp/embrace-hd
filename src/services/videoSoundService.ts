@@ -292,7 +292,7 @@ export async function applyVideoSound(
     const galleryItem = await saveExportToGallery({
       sourceUri: outputUri,
       title,
-      statusLengthSec: 30,
+      statusLengthSec: 90,
     });
 
     options.onProgress?.({ status: 'done', percent: 100 });

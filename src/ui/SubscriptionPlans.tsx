@@ -7,11 +7,17 @@ import {
   SUBSCRIPTION_PLANS,
   type SubscriptionPlanId,
 } from '../core/subscription';
+import { isBackendEnabled } from '../services/apiClient';
+import { recordSubscriptionRemote } from '../services/backendEntitlements';
+import { getOrCreateDeviceId } from '../services/deviceId';
 import { purchaseManager } from '../services/purchaseManager';
+import { useAuth } from './AuthProvider';
+import { highlightWhatsApp } from './highlightWhatsApp';
+import { useLanguage } from './LanguageProvider';
 import { useTrial } from './TrialProvider';
 import './SubscriptionPlans.css';
 
-const PLAN_ORDER: SubscriptionPlanId[] = ['monthly', 'yearly', 'lifetime'];
+const PLAN_ORDER: SubscriptionPlanId[] = ['monthly'];
 
 type SubscriptionPlansProps = {
   /** Show even when premium already unlocked (e.g. manage) */
@@ -26,15 +32,20 @@ function openLegalUrl(url: string, event: MouseEvent<HTMLAnchorElement>) {
 
 export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow }) => {
   const { premiumUnlocked, isSubscribed, refresh } = useTrial();
+  const { token } = useAuth();
+  const { t } = useLanguage();
+  const showPlans = IAP_UI_ENABLED || Boolean(forceShow);
   const [busyPlan, setBusyPlan] = useState<SubscriptionPlanId | 'restore' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [prices, setPrices] = useState<Partial<Record<SubscriptionPlanId, string>>>({});
 
   useEffect(() => {
-    if (!IAP_UI_ENABLED) return;
+    if (!showPlans) return;
     let cancelled = false;
     void (async () => {
       try {
+        const deviceId = await getOrCreateDeviceId();
+        await purchaseManager.configure(deviceId);
         const plans = await purchaseManager.getAvailablePlans();
         if (cancelled) return;
         const next: Partial<Record<SubscriptionPlanId, string>> = {};
@@ -50,9 +61,9 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showPlans]);
 
-  if (!IAP_UI_ENABLED) {
+  if (!showPlans) {
     return null;
   }
 
@@ -70,9 +81,19 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
     setError(null);
     try {
       await action();
+      if (isBackendEnabled() && token) {
+        try {
+          const deviceId = await getOrCreateDeviceId();
+          await recordSubscriptionRemote(deviceId, token, {
+            requirePremium: key !== 'restore',
+          });
+        } catch (recordErr) {
+          console.warn('[SubscriptionPlans] failed to save IAP on user', recordErr);
+        }
+      }
       await refresh();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Purchase failed';
+      const message = err instanceof Error ? err.message : t('premium.failed');
       // User cancel is common — keep soft
       if (!/cancel/i.test(message)) {
         setError(message);
@@ -85,19 +106,17 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
   const platform = Capacitor.getPlatform();
   const renewStore =
     platform === 'android'
-      ? 'Google Play subscriptions'
+      ? t('premium.storePlay')
       : platform === 'ios'
-        ? 'your Apple ID subscriptions'
-        : 'your store subscriptions';
+        ? t('premium.storeApple')
+        : t('premium.storeGeneric');
 
   return (
     <div className="subscription-plans">
       <IonText>
-        <p className="subscription-plans-title">Unlock Premium</p>
+        <p className="subscription-plans-title">{t('settings.unlockPremium')}</p>
         <p className="subscription-plans-sub">
-          Embrace HD Premium unlocks HD WhatsApp Status convert without limits.
-          Monthly and Yearly auto-renew unless cancelled in {renewStore}.
-          Lifetime is a one-time purchase.
+          {highlightWhatsApp(t('premium.sub', { store: renewStore }))}
         </p>
       </IonText>
 
@@ -111,23 +130,28 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
               <div className="subscription-plan-copy">
                 <p className="subscription-plan-name">{plan.label}</p>
                 <p className="subscription-plan-meta">
-                  Length: {plan.length}
-                  {plan.autoRenewing ? ' · Auto-renewable' : ''}
+                  {t('premium.length', { length: plan.length })}
+                  {plan.autoRenewing ? ` · ${t('premium.autoRenew')}` : ''}
                 </p>
-                <p className="subscription-plan-price">Price: {priceLine}</p>
+                <p className="subscription-plan-price">
+                  {t('premium.price', { price: priceLine })}
+                </p>
+                <p className="subscription-plan-limit">
+                  {highlightWhatsApp(t('premium.dailyConverts'))}
+                </p>
               </div>
               <IonButton
                 expand="block"
-                fill={planId === 'yearly' ? 'solid' : 'outline'}
+                fill="solid"
                 disabled={busyPlan !== null}
                 onClick={() => run(() => purchaseManager.purchasePlan(planId), planId)}
               >
                 {busyPlan === planId ? (
                   <IonSpinner name="crescent" />
                 ) : plan.autoRenewing ? (
-                  `Subscribe — ${plan.label}`
+                  t('premium.subscribe', { plan: plan.label })
                 ) : (
-                  `Buy — ${plan.label}`
+                  t('premium.buy', { plan: plan.label })
                 )}
               </IonButton>
             </div>
@@ -140,7 +164,7 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
           disabled={busyPlan !== null}
           onClick={() => run(() => purchaseManager.restorePurchases(), 'restore')}
         >
-          {busyPlan === 'restore' ? <IonSpinner name="crescent" /> : 'Restore purchases'}
+          {busyPlan === 'restore' ? <IonSpinner name="crescent" /> : t('premium.restore')}
         </IonButton>
       </div>
 
@@ -151,7 +175,7 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
           rel="noopener noreferrer"
           onClick={(event) => openLegalUrl(LEGAL_URLS.privacyPolicy, event)}
         >
-          Privacy Policy
+          {t('premium.privacy')}
         </a>
         <span aria-hidden="true"> · </span>
         <a
@@ -160,7 +184,7 @@ export const SubscriptionPlans: React.FC<SubscriptionPlansProps> = ({ forceShow 
           rel="noopener noreferrer"
           onClick={(event) => openLegalUrl(LEGAL_URLS.termsOfUse, event)}
         >
-          Terms of Use (EULA)
+          {t('premium.terms')}
         </a>
       </p>
 

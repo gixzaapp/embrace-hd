@@ -36,7 +36,7 @@ export function isStatusLengthSec(value: number): value is StatusLengthSec {
 export function maxBitrateMbpsForDuration(
   durationSec: number,
   maxBytes = OUTPUT_REQUIREMENTS.maxFileSizeBytes,
-  maxDurationSec: StatusLengthSec = OUTPUT_REQUIREMENTS.maxDurationSec
+  maxDurationSec: number = OUTPUT_REQUIREMENTS.maxDurationSec
 ): number {
   const safeDuration = Math.max(1, Math.min(durationSec, maxDurationSec));
   // Reserve ~10% for container + AAC audio
@@ -47,7 +47,7 @@ export function maxBitrateMbpsForDuration(
 
 export function meetsDurationCap(
   durationSec: number,
-  maxDurationSec: StatusLengthSec = OUTPUT_REQUIREMENTS.maxDurationSec
+  maxDurationSec: number = OUTPUT_REQUIREMENTS.maxDurationSec
 ): boolean {
   return durationSec > 0 && durationSec <= maxDurationSec;
 }
@@ -81,16 +81,12 @@ export function validateExportConstraints(constraints: ExportConstraints): strin
 export function suggestEncodeSettings(
   durationSec: number,
   preset: HdPresetChoice,
-  maxDurationSec: StatusLengthSec = OUTPUT_REQUIREMENTS.maxDurationSec
+  maxDurationSec: number = OUTPUT_REQUIREMENTS.maxDurationSec
 ) {
   const concrete: HdPresetKey = preset === 'auto' ? '720p' : preset;
   const capMbps = maxBitrateMbpsForDuration(durationSec, undefined, maxDurationSec);
-  const qualityFloorMbps = concrete === '1080p' ? 10 : 6;
   const qualityCeilingMbps = concrete === '1080p' ? 14 : 8;
-  const bitrateMbps = Math.max(
-    qualityFloorMbps,
-    Math.min(Math.max(capMbps, qualityFloorMbps), qualityCeilingMbps)
-  );
+  const bitrateMbps = Math.max(0.4, Math.min(capMbps, qualityCeilingMbps));
 
   return {
     preset,

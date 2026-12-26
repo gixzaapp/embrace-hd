@@ -373,6 +373,124 @@
   cursor: default;
 }
 
+.brand-preview-overlay {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.brand-preview-logo {
+  pointer-events: auto;
+  position: absolute;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.brand-preview-logo:active {
+  cursor: grabbing;
+}
+
+.brand-preview-phone {
+  position: absolute;
+  right: 4%;
+  bottom: 5%;
+  max-width: 70%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  text-align: right;
+  white-space: pre-line;
+}
+
+.brand-preview-phone--black {
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+}
+
+.brand-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.brand-logo-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid #334155;
+}
+
+.brand-remove-btn {
+  border: none;
+  background: transparent;
+  color: #5eead4;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.brand-remove-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.brand-phone-input {
+  --background: rgba(15, 23, 42, 0.55);
+  --color: #e2e8f0;
+  --placeholder-color: #64748b;
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --padding-top: 10px;
+  --padding-bottom: 10px;
+  --highlight-color-focused: #14b8a6;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  min-height: 84px;
+}
+
+.brand-color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+
+.brand-color-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid rgba(148, 163, 184, 0.45);
+  padding: 0;
+  cursor: pointer;
+}
+
+.brand-color-swatch--white { background: #ffffff; }
+.brand-color-swatch--black { background: #000000; }
+.brand-color-swatch--yellow { background: #facc15; }
+.brand-color-swatch--green { background: #22c55e; }
+.brand-color-swatch--red { background: #ef4444; }
+.brand-color-swatch--orange { background: #f97316; }
+
+.brand-color-swatch--active {
+  border-color: #5eead4;
+  box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.35);
+}
+
+.brand-color-swatch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .crop-clear {
   border: none;
   background: transparent;

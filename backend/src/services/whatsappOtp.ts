@@ -67,6 +67,36 @@ export async function sendWhatsAppText(options: {
 }
 
 /**
+ * Show blue ticks on the user's message. A read status is not a message, so
+ * Meta does not charge for it.
+ */
+export async function markWhatsAppRead(messageId: string): Promise<void> {
+  if (!cloudApiConfigured()) return;
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/${env.whatsappPhoneNumberId}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.whatsappToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          status: 'read',
+          message_id: messageId,
+        }),
+      }
+    );
+    if (!res.ok) {
+      console.warn('[WhatsApp] mark as read failed', res.status);
+    }
+  } catch (err) {
+    console.warn('[WhatsApp] mark as read failed', err);
+  }
+}
+
+/**
  * Send OTP via an approved WhatsApp authentication template (business-initiated).
  * Returns false if not configured or the send failed.
  */

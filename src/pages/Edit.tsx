@@ -11,6 +11,7 @@ import {
   ConvertButton,
   EditWorkspace,
   useMediaSession,
+  useLanguage,
   useTrial,
   type EditWorkspaceHandle,
 } from '../ui';
@@ -21,6 +22,7 @@ import './Edit.css';
 const Edit: React.FC = () => {
   const history = useHistory();
   const { shouldShowAds } = useTrial();
+  const { t } = useLanguage();
   const {
     selectedMedia,
     hasEditableVideo,
@@ -56,11 +58,11 @@ const Edit: React.FC = () => {
       setToast({
         open: true,
         message: durationSec
-          ? `Selected · ${Math.round(durationSec)}s video`
-          : `Selected: ${media.name ?? media.kind ?? 'media'}`,
+          ? t('edit.selectedDuration', { sec: Math.round(durationSec) })
+          : t('home.selectedName', { name: media.name ?? media.kind ?? 'media' }),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not pick media';
+      const message = err instanceof Error ? err.message : t('home.pickFailed');
       if (!/cancel|dismiss|No media selected/i.test(message)) {
         setToast({ open: true, message });
       }
@@ -75,7 +77,7 @@ const Edit: React.FC = () => {
     if (recipe === null) {
       setToast({
         open: true,
-        message: 'Pick a music file in Sound, or turn Mute off',
+        message: t('edit.needMusic'),
       });
       return;
     }
@@ -99,7 +101,7 @@ const Edit: React.FC = () => {
       >
         <AppHeader />
         <div className="edit-body">
-          <h2 className="edit-heading">Edit</h2>
+          <h2 className="edit-heading">{t('edit.title')}</h2>
 
           {hasEditableVideo && selectedMedia ? (
             <>
@@ -113,8 +115,8 @@ const Edit: React.FC = () => {
               />
               <div className="edit-save-wrap">
                 <ConvertButton
-                  label="Save"
-                  sublabel="Return to Home to Convert to HD"
+                  label={t('edit.save')}
+                  sublabel={t('edit.saveSub')}
                   disabled={busy}
                   onClick={onSave}
                 />
@@ -125,10 +127,9 @@ const Edit: React.FC = () => {
               <span className="material-symbols-outlined edit-empty-icon" aria-hidden>
                 movie_edit
               </span>
-              <p className="edit-empty-title">No video selected</p>
+              <p className="edit-empty-title">{t('edit.emptyTitle')}</p>
               <p className="edit-empty-copy">
-                Select a video on Home first, then open Edit to crop, trim, or change
-                sound.
+                {t('edit.emptyCopy')}
               </p>
             </div>
           )}

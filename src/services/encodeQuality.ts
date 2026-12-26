@@ -38,7 +38,7 @@ export function estimateConversionTimeSec(options: {
   statusLengthSec: number;
   quality: EncodeQualityChoice;
 }): number {
-  const statusLen = options.statusLengthSec || 30;
+  const statusLen = options.statusLengthSec || 90;
   const duration = Math.max(1, options.videoDurationSec || statusLen);
   const segments = Math.max(1, Math.ceil(duration / statusLen));
   const perSeg = Math.min(duration, statusLen);

@@ -1,5 +1,6 @@
 import { IonButton, IonModal, IonProgressBar, IonSpinner } from '@ionic/react';
 import type { ConvertPhase } from '../services/backendExport';
+import { useLanguage } from './LanguageProvider';
 import './ConvertProgressModal.css';
 
 export type ConvertPhaseProgress = Record<ConvertPhase, number>;
@@ -16,15 +17,7 @@ export type ConvertProgressModalProps = {
   onDismissError?: () => void;
 };
 
-const PHASE_META: {
-  key: ConvertPhase;
-  label: string;
-  doneLabel: string;
-}[] = [
-  { key: 'upload', label: 'Uploading video…', doneLabel: 'Uploaded' },
-  { key: 'convert', label: 'Converting to HD…', doneLabel: 'Converted' },
-  { key: 'send', label: 'Saving HD video…', doneLabel: 'Saved' },
-];
+const PHASE_KEYS: ConvertPhase[] = ['upload', 'convert', 'send'];
 
 const PHASE_ORDER: ConvertPhase[] = ['upload', 'convert', 'send'];
 
@@ -53,7 +46,13 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
   errorMessage,
   onDismissError,
 }) => {
+  const { t } = useLanguage();
   const failed = Boolean(errorMessage);
+  const phaseMeta = {
+    upload: { label: t('convert.uploading'), doneLabel: t('convert.uploaded') },
+    convert: { label: t('convert.converting'), doneLabel: t('convert.converted') },
+    send: { label: t('convert.saving'), doneLabel: t('convert.saved') },
+  } as const;
 
   return (
     <IonModal
@@ -71,19 +70,20 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
         className="convert-progress-card"
         role="dialog"
         aria-modal="true"
-        aria-label="Convert progress"
+        aria-label={t('convert.progressAria')}
       >
         <div className="convert-progress-head">
           {!failed ? (
             <IonSpinner name="crescent" className="convert-progress-spinner" />
           ) : null}
           <p className="convert-progress-title">
-            {failed ? 'Convert failed' : 'Preparing your HD video'}
+            {failed ? t('convert.failed') : t('convert.preparing')}
           </p>
         </div>
 
         <div className="convert-progress-phases">
-          {PHASE_META.map(({ key, label, doneLabel }) => {
+          {PHASE_KEYS.map((key) => {
+            const { label, doneLabel } = phaseMeta[key];
             const raw = phases[key] ?? 0;
             const state = phaseState(key, activePhase, raw);
             const value = state === 'done' ? 1 : state === 'pending' ? 0 : raw;
@@ -122,8 +122,7 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
           </p>
         ) : (
           <p className="convert-progress-dismiss-hint">
-            Keep this screen open. Your video uploads, converts on the server, then
-            saves into the app so you can play or save it on your device.
+            {t('convert.keepOpen')}
           </p>
         )}
 
@@ -140,7 +139,7 @@ export const ConvertProgressModal: React.FC<ConvertProgressModalProps> = ({
             onCancel();
           }}
         >
-          {failed ? 'OK' : 'Abort'}
+          {failed ? t('convert.ok') : t('convert.abort')}
         </IonButton>
       </div>
     </IonModal>

@@ -19,6 +19,21 @@ import {
   type X264EncodePreset,
 } from '../services/exportVideo.js';
 import { assertExportEnabled } from '../services/exportGate.js';
+import { exportAllowance } from '../services/exportQuota.js';
+import {
+  deliveryTarget,
+  isWhatsAppDeliveryAvailable,
+  linkMessageFor,
+} from '../services/whatsappDelivery.js';
+import { getBusinessPhoneE164 } from '../services/conversationWindow.js';
+import { redactPhone } from '../services/whatsappOtp.js';
+import {
+  clampLogoCoord,
+  normalizeLogoScale,
+  normalizeBrandFontSize,
+  normalizeBrandPhone,
+  normalizeBrandTextColor,
+} from '../services/editRecipe.js';
 import { isUploadGatewayConfigured } from '../services/uploadGateway.js';
 
 export const exportRouter = Router();
@@ -39,7 +54,12 @@ const upload = multer({
     },
     filename: (_req, file, cb) => {
       const safe = file.originalname.replace(/[^\w.\-]+/g, '_').slice(0, 80);
-      const fallback = file.fieldname === 'music' ? 'music.mp3' : 'input.mp4';
+      const fallback =
+        file.fieldname === 'music'
+          ? 'music.mp3'
+          : file.fieldname === 'logo'
+            ? 'logo.png'
+            : 'input.mp4';
       cb(null, `${Date.now()}_${safe || fallback}`);
     },
   }),
@@ -66,6 +86,12 @@ const editRecipeSchema = z.object({
     .optional(),
   soundMode: z.enum(['keep', 'mute', 'file']).default('keep'),
   musicOffsetSec: z.coerce.number().min(0).optional(),
+  phoneNumber: z.string().max(200).optional(),
+  phoneColor: z.string().max(16).optional(),
+  phoneFontSize: z.coerce.number().min(16).max(48).optional(),
+  logoX: z.coerce.number().min(0).max(1).optional(),
+  logoY: z.coerce.number().min(0).max(1).optional(),
+  logoScale: z.coerce.number().min(0).max(1).optional(),
 });
 
 type ParsedEditRecipe = z.infer<typeof editRecipeSchema>;
@@ -97,12 +123,26 @@ function parseEditRecipeField(raw: unknown): ParsedEditRecipe | undefined {
     console.warn('[Export] ignoring editRecipe with invalid trim range');
     return undefined;
   }
-  return parsed.data;
+  const phoneNumber = normalizeBrandPhone(parsed.data.phoneNumber);
+  return {
+    ...parsed.data,
+    phoneNumber: phoneNumber || undefined,
+    phoneColor: phoneNumber
+      ? normalizeBrandTextColor(parsed.data.phoneColor)
+      : undefined,
+    phoneFontSize: phoneNumber
+      ? normalizeBrandFontSize(parsed.data.phoneFontSize)
+      : undefined,
+    logoX: clampLogoCoord(parsed.data.logoX),
+    logoY: clampLogoCoord(parsed.data.logoY),
+    logoScale: normalizeLogoScale(parsed.data.logoScale),
+  };
 }
 
 function pickUploadFiles(req: Request): {
   video?: Express.Multer.File;
   music?: Express.Multer.File;
+  logo?: Express.Multer.File;
   extras: Express.Multer.File[];
 } {
   const list = (req.files as Express.Multer.File[] | undefined) ?? [];
@@ -111,29 +151,46 @@ function pickUploadFiles(req: Request): {
     list.find((f) => f.fieldname === 'video') ??
     list.find(
       (f) =>
-        f.mimetype.startsWith('video/') ||
-        /\.(mp4|mov|m4v|webm)$/i.test(f.originalname)
+        f.fieldname !== 'logo' &&
+        f.fieldname !== 'music' &&
+        (f.mimetype.startsWith('video/') ||
+          /\.(mp4|mov|m4v|webm)$/i.test(f.originalname))
     );
   const music =
     list.find((f) => f.fieldname === 'music') ??
     list.find(
       (f) =>
         f !== video &&
+        f.fieldname !== 'logo' &&
         (f.mimetype.startsWith('audio/') ||
           /\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i.test(f.originalname))
     );
+  const logo = list.find((f) => f.fieldname === 'logo');
   // Legacy single-file middleware left req.file
   if (!video && req.file) {
     video = req.file;
   }
-  const extras = list.filter((f) => f !== video && f !== music);
-  return { video, music, extras };
+  const extras = list.filter((f) => f !== video && f !== music && f !== logo);
+  return { video, music, logo, extras };
+}
+
+function assertLogoUpload(logo: Express.Multer.File): void {
+  const image =
+    logo.mimetype.startsWith('image/') ||
+    /\.(png|jpe?g|webp|gif)$/i.test(logo.originalname);
+  if (!image) {
+    throw new HttpError(400, 'logo must be a PNG, JPG, or WebP image');
+  }
+  if (logo.size > 8 * 1024 * 1024) {
+    throw new HttpError(400, 'logo image must be 8 MB or smaller');
+  }
 }
 
 const fieldsSchema = z.object({
   /** auto = pick from source resolution (falls back to 720p) */
   preset: z.enum(['auto', '720p', '1080p']).default('auto'),
-  statusLengthSec: z.coerce.number().refine((n) => n === 30 || n === 60),
+  // 30/60/90 are all accepted; the output is always split at 60s.
+  statusLengthSec: z.coerce.number().refine((n) => n === 30 || n === 60 || n === 90),
   delivery: z.enum(['status', 'chat-hd']).default('status'),
   // Older clients omit this — default veryfast. Empty string → default.
   x264Preset: z.preprocess(
@@ -152,7 +209,8 @@ const remoteSchema = z.object({
     ),
   downloadUrl: z.string().url(),
   preset: z.enum(['auto', '720p', '1080p']).default('auto'),
-  statusLengthSec: z.coerce.number().refine((n) => n === 30 || n === 60),
+  // 30/60/90 are all accepted; the output is always split at 60s.
+  statusLengthSec: z.coerce.number().refine((n) => n === 30 || n === 60 || n === 90),
   delivery: z.enum(['status', 'chat-hd']).default('status'),
   x264Preset: z.preprocess(
     (v) => (v === '' || v == null ? undefined : v),
@@ -196,20 +254,32 @@ exportRouter.post('/', requireAuth, (req, res, next) => {
         throw new HttpError(401, 'Unauthorized');
       }
 
-      const { video: file, music: musicFile, extras } = pickUploadFiles(req);
+      const { video: file, music: musicFile, logo: logoFile, extras } =
+        pickUploadFiles(req);
       for (const extra of extras) {
         fs.unlink(extra.path, () => undefined);
       }
 
       if (!file) {
         if (musicFile) fs.unlink(musicFile.path, () => undefined);
+        if (logoFile) fs.unlink(logoFile.path, () => undefined);
         throw new HttpError(400, 'video file is required (field name: video)');
       }
 
       const cleanupUploads = () => {
         fs.unlink(file.path, () => undefined);
         if (musicFile) fs.unlink(musicFile.path, () => undefined);
+        if (logoFile) fs.unlink(logoFile.path, () => undefined);
       };
+
+      if (logoFile) {
+        try {
+          assertLogoUpload(logoFile);
+        } catch (logoErr) {
+          cleanupUploads();
+          throw logoErr;
+        }
+      }
 
       const parsed = fieldsSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -231,12 +301,13 @@ exportRouter.post('/', requireAuth, (req, res, next) => {
         const job = await enqueueExportJob({
           inputPath: file.path,
           preset: preset as ExportPresetChoice,
-          statusLengthSec: statusLengthSec as 30 | 60,
+          statusLengthSec: statusLengthSec as 30 | 60 | 90,
           delivery: delivery as ExportDelivery,
           x264Preset: x264Preset as X264EncodePreset,
           editRecipe,
           musicPath:
             editRecipe?.soundMode === 'file' ? musicFile?.path : undefined,
+          logoPath: logoFile?.path,
           user,
         });
 
@@ -310,7 +381,7 @@ exportRouter.post('/remote', requireAuth, async (req, res, next) => {
         fileName,
         downloadUrl,
         preset: preset as ExportPresetChoice,
-        statusLengthSec: statusLengthSec as 30 | 60,
+        statusLengthSec: statusLengthSec as 30 | 60 | 90,
         delivery: delivery as ExportDelivery,
         x264Preset: x264Preset as X264EncodePreset,
         editRecipe,
@@ -334,6 +405,36 @@ exportRouter.post('/remote', requireAuth, async (req, res, next) => {
         enqueueErr instanceof Error ? enqueueErr.message : 'Could not start export';
       throw new HttpError(400, message);
     }
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /v1/export/delivery — asked before Convert.
+ * Says whether a Premium user still has to link/re-open WhatsApp, and how many
+ * converts are left today. Free users: nothing to do.
+ */
+exportRouter.get('/delivery', requireAuth, async (req, res, next) => {
+  try {
+    const user = (req as AuthedRequest).authUser;
+    if (!user) throw new HttpError(401, 'Unauthorized');
+
+    const allowance = await exportAllowance(user);
+    const required = allowance.premium && isWhatsAppDeliveryAvailable();
+    const target = required ? await deliveryTarget(user) : null;
+    const ready = Boolean(target?.windowOpen);
+
+    res.json({
+      ...allowance,
+      whatsapp: {
+        required,
+        ready,
+        phoneHint: target ? redactPhone(target.phoneE164) : null,
+        businessPhoneE164: required && !ready ? getBusinessPhoneE164() : null,
+        message: required && !ready ? await linkMessageFor(user.id) : null,
+      },
+    });
   } catch (err) {
     next(err);
   }

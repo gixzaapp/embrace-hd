@@ -15,7 +15,7 @@ import type { EditRecipe } from '../../services/editRecipe';
 
 /**
  * Prepares projects for WhatsApp Status per core output requirements
- * (vertical HD, 30s or 60s, ≤~16MB, H.264/MP4).
+ * (vertical HD, up to 90s, ≤~16MB, H.264/MP4).
  */
 export class WhatsAppStatusExporter {
   async prepareProject(

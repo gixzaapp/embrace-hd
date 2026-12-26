@@ -54,11 +54,17 @@
 }
 
 .subscription-plan-meta,
-.subscription-plan-price {
+.subscription-plan-price,
+.subscription-plan-limit {
   margin: 0;
   font-size: 13px;
   line-height: 1.4;
   color: var(--eh-on-surface-variant);
+}
+
+.subscription-plan-limit {
+  font-weight: 700;
+  color: var(--eh-on-surface);
 }
 
 .subscription-plans-actions ion-button {

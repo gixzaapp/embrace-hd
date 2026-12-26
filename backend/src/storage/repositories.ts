@@ -6,6 +6,7 @@ import type {
   AuthUser,
   OtpRecord,
   SessionRecord,
+  SubscriptionPlanId,
   TrialRecord,
   UserTrialRecord,
 } from '../types.js';
@@ -35,6 +36,18 @@ const driver = env.storageDriver;
 
 type StoredUser = AuthUser & { phoneLookup: string };
 
+function asPlanId(value: unknown): SubscriptionPlanId | null {
+  return value === 'monthly' || value === 'yearly' || value === 'lifetime'
+    ? value
+    : null;
+}
+
+function toIso(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 function toPublicUser(stored: StoredUser): AuthUser {
   return {
     id: stored.id,
@@ -42,6 +55,13 @@ function toPublicUser(stored: StoredUser): AuthUser {
     name: stored.name,
     deviceIds: stored.deviceIds ?? [],
     lastInboundWhatsAppAt: stored.lastInboundWhatsAppAt,
+    iapIsPremium: Boolean(stored.iapIsPremium),
+    iapPlan: asPlanId(stored.iapPlan),
+    iapProductId: stored.iapProductId ?? null,
+    iapExpiresAt: stored.iapExpiresAt ?? null,
+    iapWillRenew: Boolean(stored.iapWillRenew),
+    iapAppUserId: stored.iapAppUserId ?? null,
+    iapUpdatedAt: stored.iapUpdatedAt ?? null,
     createdAt: stored.createdAt,
     updatedAt: stored.updatedAt,
   };
@@ -150,6 +170,7 @@ export type RecentUserName = {
 export interface UsersRepo {
   getById(id: string): Promise<AuthUser | null>;
   findByPhone(phoneE164: string): Promise<AuthUser | null>;
+  findByDeviceId(deviceId: string): Promise<AuthUser[]>;
   put(user: AuthUser): Promise<void>;
   delete(id: string): Promise<void>;
   count(): Promise<number>;
@@ -164,6 +185,13 @@ function mapUserRow(row: {
   name: string | null;
   device_ids: string[] | unknown;
   last_inbound_whatsapp_at?: Date | string | null;
+  iap_is_premium?: boolean | null;
+  iap_plan?: string | null;
+  iap_product_id?: string | null;
+  iap_expires_at?: Date | string | null;
+  iap_will_renew?: boolean | null;
+  iap_app_user_id?: string | null;
+  iap_updated_at?: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }): AuthUser {
@@ -178,6 +206,13 @@ function mapUserRow(row: {
     lastInboundWhatsAppAt: row.last_inbound_whatsapp_at
       ? new Date(row.last_inbound_whatsapp_at).toISOString()
       : undefined,
+    iapIsPremium: Boolean(row.iap_is_premium),
+    iapPlan: asPlanId(row.iap_plan),
+    iapProductId: row.iap_product_id ?? null,
+    iapExpiresAt: toIso(row.iap_expires_at),
+    iapWillRenew: Boolean(row.iap_will_renew),
+    iapAppUserId: row.iap_app_user_id ?? null,
+    iapUpdatedAt: toIso(row.iap_updated_at),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
@@ -195,6 +230,14 @@ const fileUsersRepo = (): UsersRepo => {
       const all = await c.values();
       const stored = all.find((u) => u.phoneLookup === lookup) ?? null;
       return stored ? toPublicUser(stored) : null;
+    },
+    async findByDeviceId(deviceId) {
+      const id = deviceId.trim();
+      if (!id) return [];
+      const all = await c.values();
+      return all
+        .filter((u) => (u.deviceIds ?? []).includes(id))
+        .map((u) => toPublicUser(u));
     },
     async put(user) {
       await c.put(user.id, toStoredUser(user));
@@ -229,6 +272,14 @@ const dynamoUsersRepo = (): UsersRepo => ({
     const lookup = phoneLookupHash(phoneE164);
     const items = await ddbQueryByGsi1<StoredUser>(`PHONE#${lookup}`);
     return items.length ? toPublicUser(items[0]) : null;
+  },
+  async findByDeviceId(deviceId) {
+    const id = deviceId.trim();
+    if (!id) return [];
+    const items = await ddbScanUsers<StoredUser>();
+    return items
+      .filter((u) => (u.deviceIds ?? []).includes(id))
+      .map((u) => toPublicUser(u));
   },
   async put(user) {
     const stored = toStoredUser(user);
@@ -271,20 +322,39 @@ const postgresUsersRepo = (): UsersRepo => ({
     ]);
     return rows[0] ? mapUserRow(rows[0] as Parameters<typeof mapUserRow>[0]) : null;
   },
+  async findByDeviceId(deviceId) {
+    const id = deviceId.trim();
+    if (!id) return [];
+    const { rows } = await query(
+      'SELECT * FROM users WHERE device_ids @> $1::jsonb',
+      [JSON.stringify([id])]
+    );
+    return rows.map((row) => mapUserRow(row as Parameters<typeof mapUserRow>[0]));
+  },
   async put(user) {
     const stored = toStoredUser(user);
     await query(
       `INSERT INTO users (
          id, phone_e164, phone_lookup, name, device_ids,
-         last_inbound_whatsapp_at, created_at, updated_at
+         last_inbound_whatsapp_at,
+         iap_is_premium, iap_plan, iap_product_id, iap_expires_at,
+         iap_will_renew, iap_app_user_id, iap_updated_at,
+         created_at, updated_at
        )
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        ON CONFLICT (id) DO UPDATE SET
          phone_e164 = EXCLUDED.phone_e164,
          phone_lookup = EXCLUDED.phone_lookup,
          name = EXCLUDED.name,
          device_ids = EXCLUDED.device_ids,
          last_inbound_whatsapp_at = EXCLUDED.last_inbound_whatsapp_at,
+         iap_is_premium = EXCLUDED.iap_is_premium,
+         iap_plan = EXCLUDED.iap_plan,
+         iap_product_id = EXCLUDED.iap_product_id,
+         iap_expires_at = EXCLUDED.iap_expires_at,
+         iap_will_renew = EXCLUDED.iap_will_renew,
+         iap_app_user_id = EXCLUDED.iap_app_user_id,
+         iap_updated_at = EXCLUDED.iap_updated_at,
          updated_at = EXCLUDED.updated_at`,
       [
         stored.id,
@@ -293,6 +363,13 @@ const postgresUsersRepo = (): UsersRepo => ({
         stored.name ?? null,
         JSON.stringify(stored.deviceIds ?? []),
         stored.lastInboundWhatsAppAt ?? null,
+        Boolean(stored.iapIsPremium),
+        stored.iapPlan ?? null,
+        stored.iapProductId ?? null,
+        stored.iapExpiresAt ?? null,
+        Boolean(stored.iapWillRenew),
+        stored.iapAppUserId ?? null,
+        stored.iapUpdatedAt ?? null,
         stored.createdAt,
         stored.updatedAt,
       ]

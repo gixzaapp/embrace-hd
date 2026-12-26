@@ -191,7 +191,7 @@ export async function trimVideo(
   const galleryItem = await saveExportToGallery({
     sourceUri: outputUri,
     title: options.title?.trim() || 'Trimmed video',
-    statusLengthSec: lengthSec <= 30 ? 30 : 60,
+    statusLengthSec: 90,
   });
 
   options.onProgress?.({ status: 'done', percent: 100 });

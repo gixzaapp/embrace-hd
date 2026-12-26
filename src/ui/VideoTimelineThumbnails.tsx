@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { StatusLengthSec } from '../core';
+import { OUTPUT_REQUIREMENTS } from '../core';
 import {
   buildTimelineSegments,
   formatSegmentLabel,
@@ -11,7 +11,9 @@ import './VideoTimelineThumbnails.css';
 type VideoTimelineThumbnailsProps = {
   uri: string | null;
   durationSec: number;
-  chunkSec: StatusLengthSec;
+  chunkSec: number;
+  /** Where the kept range starts in the source (after a trim). */
+  startOffsetSec?: number;
 };
 
 async function captureFrameAt(
@@ -83,6 +85,7 @@ export const VideoTimelineThumbnails: React.FC<VideoTimelineThumbnailsProps> = (
   uri,
   durationSec,
   chunkSec,
+  startOffsetSec = 0,
 }) => {
   const segments = useMemo(
     () => buildTimelineSegments(durationSec, chunkSec),
@@ -109,7 +112,8 @@ export const VideoTimelineThumbnails: React.FC<VideoTimelineThumbnailsProps> = (
       for (const seg of segments) {
         if (cancelled) return;
         // Prefer a frame a bit into the clip so blacks/fades are avoided.
-        const frameAt = seg.startSec + Math.min(0.35, seg.lengthSec * 0.15);
+        const frameAt =
+          startOffsetSec + seg.startSec + Math.min(0.35, seg.lengthSec * 0.15);
         next[seg.index] = await captureFrameAt(src, frameAt);
       }
 
@@ -123,7 +127,7 @@ export const VideoTimelineThumbnails: React.FC<VideoTimelineThumbnailsProps> = (
     return () => {
       cancelled = true;
     };
-  }, [uri, segments]);
+  }, [uri, segments, startOffsetSec]);
 
   if (!uri || durationSec <= 0 || segments.length === 0) {
     return null;
@@ -134,8 +138,7 @@ export const VideoTimelineThumbnails: React.FC<VideoTimelineThumbnailsProps> = (
       <div className="video-timeline-header">
         <h3 className="video-timeline-title">Timeline</h3>
         <span className="font-label-sm video-timeline-meta">
-          {Math.round(durationSec)}s · {segments.length} part
-          {segments.length === 1 ? '' : 's'} · {chunkSec}s status
+          {Math.round(durationSec)}s · up to {OUTPUT_REQUIREMENTS.maxDurationSec}s Status
         </span>
       </div>
 

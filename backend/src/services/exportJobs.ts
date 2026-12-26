@@ -12,20 +12,31 @@ import {
   type ExportPresetChoice,
   type X264EncodePreset,
 } from './exportVideo.js';
-import { isAppReviewPhone } from './appReview.js';
 import { deliverExportVideoToWhatsApp } from './whatsappMedia.js';
 import { pullGatewayVideo } from './uploadGateway.js';
 import { getAppConfig } from './configStore.js';
 import { assertExportEnabled } from './exportGate.js';
-import { assertExportQuota } from './exportQuota.js';
+import { consumeExportQuota, releaseExportQuota } from './exportQuota.js';
 import { type AuthUser } from './userStore.js';
 import type { EditRecipe } from './editRecipe.js';
+import {
+  deliveryTarget,
+  isWhatsAppDeliveryAvailable,
+} from './whatsappDelivery.js';
 
-/** Cloud API video send — off unless EXPORT_WHATSAPP_DELIVERY=true. */
-function shouldDeliverExportViaWhatsApp(phoneE164: string): boolean {
-  if (!env.exportWhatsAppDelivery) return false;
-  if (isAppReviewPhone(phoneE164)) return false;
-  return true;
+type Quota = Awaited<ReturnType<typeof consumeExportQuota>>;
+
+/**
+ * Premium only, and only when their 24h window is open. Everyone else gets the
+ * video in the app and the WhatsApp API is never called for them.
+ */
+async function whatsappRecipient(
+  user: AuthUser,
+  quota: Quota
+): Promise<string | null> {
+  if (!quota.premium || !isWhatsAppDeliveryAvailable()) return null;
+  const target = await deliveryTarget(user);
+  return target?.windowOpen ? target.phoneE164 : null;
 }
 
 export type ExportJobStatus = 'queued' | 'processing' | 'done' | 'failed';
@@ -43,12 +54,15 @@ export type ExportJob = {
   preset: ExportPresetChoice;
   /** FFmpeg x264 -preset (speed / quality). */
   x264Preset: X264EncodePreset;
-  statusLengthSec: 30 | 60;
+  /** Client request. Older apps send 30 or 60; output is always split at 60s (max 90s). */
+  statusLengthSec: 30 | 60 | 90;
   delivery: ExportDelivery;
   /** Edit-tab recipe (not exposed on public poll). */
   editRecipe?: EditRecipe;
   /** Local music upload path for soundMode=file (not persisted long-term). */
   musicPath?: string;
+  /** Local logo upload path (not persisted long-term). */
+  logoPath?: string;
   sizeBytes?: number;
   userId?: string;
   createdAt: string;
@@ -87,7 +101,7 @@ function mapJobRow(row: {
     deliveredVia: downloadPath ? 'download' : row.filename ? 'whatsapp' : undefined,
     preset: row.preset as ExportPresetChoice,
     x264Preset: normalizeClientX264Preset(row.x264_preset),
-    statusLengthSec: row.status_length_sec as 30 | 60,
+    statusLengthSec: row.status_length_sec as 30 | 60 | 90,
     delivery: row.delivery as ExportDelivery,
     sizeBytes:
       row.size_bytes == null ? undefined : Number(row.size_bytes),
@@ -196,14 +210,20 @@ function schedulePreviewCleanup(names: string[]): void {
 
 /** Public poll payload — never exposes a download URL or filesystem path. */
 export async function publicExportJob(job: ExportJob): Promise<
-  Omit<ExportJob, 'downloadPath' | 'editRecipe' | 'musicPath' | 'filename'> & {
+  Omit<ExportJob, 'downloadPath' | 'editRecipe' | 'musicPath' | 'logoPath' | 'filename'> & {
     downloadPath?: undefined;
     filename?: undefined;
     previewPartCount?: number;
   }
 > {
-  const { downloadPath: _d, editRecipe: _e, musicPath: _m, filename: _f, ...rest } =
-    job;
+  const {
+    downloadPath: _d,
+    editRecipe: _e,
+    musicPath: _m,
+    logoPath: _l,
+    filename: _f,
+    ...rest
+  } = job;
   const payload = {
     ...rest,
     deliveredVia: job.deliveredVia ?? (job.downloadPath ? 'download' : 'whatsapp'),
@@ -286,15 +306,17 @@ export async function getExportJob(jobId: string): Promise<ExportJob | null> {
 export async function enqueueExportJob(options: {
   inputPath: string;
   preset: ExportPresetChoice;
-  statusLengthSec: 30 | 60;
+  /** Client request. Older apps send 30 or 60; output is always split at 60s (max 90s). */
+  statusLengthSec: 30 | 60 | 90;
   delivery: ExportDelivery;
   x264Preset?: X264EncodePreset;
   editRecipe?: EditRecipe;
   musicPath?: string;
+  logoPath?: string;
   user: AuthUser;
 }): Promise<ExportJob> {
   assertExportEnabled();
-  await assertExportQuota(options.user);
+  const quota = await consumeExportQuota(options.user);
 
   const now = new Date().toISOString();
   const job: ExportJob = {
@@ -306,15 +328,17 @@ export async function enqueueExportJob(options: {
     delivery: options.delivery,
     editRecipe: options.editRecipe,
     musicPath: options.musicPath,
+    logoPath: options.logoPath,
     userId: options.user.id,
     createdAt: now,
     updatedAt: now,
   };
   await persist(job);
 
-  void runExportJob(job.jobId, options.inputPath, options.user.phoneE164, {
+  void runExportJob(job.jobId, options.inputPath, options.user, quota, {
     editRecipe: options.editRecipe,
     musicPath: options.musicPath,
+    logoPath: options.logoPath,
   }).catch((err) => {
     console.error('[ExportJob] unhandled', job.jobId, err);
   });
@@ -329,14 +353,15 @@ export async function enqueueRemoteExportJob(options: {
   downloadUrl: string;
   fileName: string;
   preset: ExportPresetChoice;
-  statusLengthSec: 30 | 60;
+  /** Client request. Older apps send 30 or 60; output is always split at 60s (max 90s). */
+  statusLengthSec: 30 | 60 | 90;
   delivery: ExportDelivery;
   x264Preset?: X264EncodePreset;
   editRecipe?: EditRecipe;
   user: AuthUser;
 }): Promise<ExportJob> {
   assertExportEnabled();
-  await assertExportQuota(options.user);
+  const quota = await consumeExportQuota(options.user);
 
   const now = new Date().toISOString();
   const job: ExportJob = {
@@ -360,7 +385,7 @@ export async function enqueueRemoteExportJob(options: {
         downloadUrl: options.downloadUrl,
         fileName: options.fileName,
       });
-      await runExportJob(job.jobId, inputPath, options.user.phoneE164, {
+      await runExportJob(job.jobId, inputPath, options.user, quota, {
         editRecipe: options.editRecipe,
       });
     } catch (err) {
@@ -372,6 +397,12 @@ export async function enqueueRemoteExportJob(options: {
           err instanceof Error ? err.message : 'Remote export failed';
         current.updatedAt = new Date().toISOString();
         await persist(current);
+        // runExportJob releases its own failures; this covers a failed pull.
+        if (!inputPath && quota.countedDay) {
+          await releaseExportQuota(options.user.id, quota.countedDay).catch(
+            () => undefined
+          );
+        }
       }
       if (inputPath) {
         await fs.unlink(inputPath).catch(() => undefined);
@@ -385,8 +416,9 @@ export async function enqueueRemoteExportJob(options: {
 async function runExportJob(
   jobId: string,
   inputPath: string,
-  phoneE164: string,
-  extras?: { editRecipe?: EditRecipe; musicPath?: string }
+  user: AuthUser,
+  quota: Quota,
+  extras?: { editRecipe?: EditRecipe; musicPath?: string; logoPath?: string }
 ): Promise<void> {
   const job = await getExportJob(jobId);
   if (!job) return;
@@ -397,6 +429,7 @@ async function runExportJob(
 
   const outputPaths: string[] = [];
   const musicPath = extras?.musicPath ?? job.musicPath;
+  const logoPath = extras?.logoPath ?? job.logoPath;
 
   try {
     const parts = await exportWhatsAppHdSegments({
@@ -407,6 +440,7 @@ async function runExportJob(
       x264Preset: normalizeClientX264Preset(job.x264Preset),
       editRecipe: extras?.editRecipe ?? job.editRecipe,
       musicPath,
+      logoPath,
     });
 
     if (!parts.length) {
@@ -417,44 +451,48 @@ async function runExportJob(
     job.preset = resolvedPreset;
 
     let totalBytes = 0;
-    const sendWhatsApp = shouldDeliverExportViaWhatsApp(phoneE164);
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
+    for (const part of parts) {
       outputPaths.push(part.outputPath);
       totalBytes += part.sizeBytes;
-
-      if (!sendWhatsApp) {
-        continue;
-      }
-
-      const lengthLabel = Math.round(part.lengthSec ?? job.statusLengthSec);
-      const caption =
-        parts.length > 1
-          ? `Embrace HD · part ${i + 1}/${parts.length} · ${lengthLabel}s is ready. Open it here and post to your Status.`
-          : `Your Embrace HD · ${lengthLabel}s video is ready. Open it here and post to your Status.`;
-
-      await deliverExportVideoToWhatsApp({
-        phoneE164,
-        filePath: part.outputPath,
-        caption,
-      });
-
-      // Brief pause so WhatsApp Cloud API does not throttle multi-part sends
-      if (i < parts.length - 1) {
-        await new Promise((r) => setTimeout(r, 1200));
-      }
     }
 
-    if (!sendWhatsApp) {
-      console.info(
-        `[ExportJob] WhatsApp delivery off — in-app preview only ${job.jobId}`
-      );
+    const recipient = await whatsappRecipient(user, quota).catch((err) => {
+      console.warn('[ExportJob] WhatsApp recipient lookup failed', err);
+      return null;
+    });
+    let sentToWhatsApp = false;
+    if (recipient) {
+      try {
+        for (let i = 0; i < parts.length; i++) {
+          const part = parts[i];
+          const lengthLabel = Math.round(part.lengthSec ?? job.statusLengthSec);
+          const caption =
+            parts.length > 1
+              ? `Embrace HD · part ${i + 1}/${parts.length} · ${lengthLabel}s is ready. Open it here and post to your Status.`
+              : `Your Embrace HD · ${lengthLabel}s video is ready. Open it here and post to your Status.`;
+
+          await deliverExportVideoToWhatsApp({
+            phoneE164: recipient,
+            filePath: part.outputPath,
+            caption,
+          });
+
+          // Brief pause so WhatsApp Cloud API does not throttle multi-part sends
+          if (i < parts.length - 1) {
+            await new Promise((r) => setTimeout(r, 1200));
+          }
+        }
+        sentToWhatsApp = true;
+      } catch (err) {
+        // Don't lose the conversion: the app still downloads it.
+        console.error('[ExportJob] WhatsApp send failed — in-app instead', job.jobId, err);
+      }
     }
 
     job.status = 'done';
     job.filename = parts.map((p) => p.filename).join(',');
     // In-app clients open the preview modal for either value when preview parts exist.
-    job.deliveredVia = sendWhatsApp ? 'whatsapp' : 'download';
+    job.deliveredVia = sentToWhatsApp ? 'whatsapp' : 'download';
     job.downloadPath = undefined;
     job.sizeBytes = totalBytes;
     job.updatedAt = new Date().toISOString();
@@ -464,10 +502,18 @@ async function runExportJob(
     job.error = err instanceof Error ? err.message : 'Export failed';
     job.updatedAt = new Date().toISOString();
     await persist(job);
+    if (quota.countedDay) {
+      await releaseExportQuota(user.id, quota.countedDay).catch((releaseErr) => {
+        console.warn('[ExportQuota] release failed', releaseErr);
+      });
+    }
   } finally {
     await fs.unlink(inputPath).catch(() => undefined);
     if (musicPath) {
       await fs.unlink(musicPath).catch(() => undefined);
+    }
+    if (logoPath) {
+      await fs.unlink(logoPath).catch(() => undefined);
     }
 
     const config = await getAppConfig().catch(() => null);

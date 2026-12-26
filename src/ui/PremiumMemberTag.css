@@ -1,0 +1,25 @@
+.premium-member-tag {
+  margin: 0;
+  font-weight: 700;
+  color: #f5d76e;
+}
+
+.premium-member-tag--header {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 215, 110, 0.45);
+  background: rgba(245, 215, 110, 0.12);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.premium-member-tag--card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 215, 110, 0.35);
+  background: rgba(245, 215, 110, 0.1);
+  font-size: 16px;
+  line-height: 1.35;
+}

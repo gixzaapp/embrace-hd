@@ -121,8 +121,8 @@ function parseEditRecipe(raw) {
 }
 
 function validateExportOptions({ preset, statusLengthSec, delivery, x264Preset }) {
-  if (statusLengthSec !== 30 && statusLengthSec !== 60) {
-    return 'statusLengthSec must be 30 or 60';
+  if (statusLengthSec !== 30 && statusLengthSec !== 60 && statusLengthSec !== 90) {
+    return 'statusLengthSec must be 30, 60, or 90';
   }
   if (!['auto', '720p', '1080p'].includes(preset)) {
     return 'preset must be auto, 720p, or 1080p';

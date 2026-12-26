@@ -18,6 +18,7 @@ import {
   publicUser,
   upsertUserForAuth,
 } from '../services/userStore.js';
+import { deleteDeliveryLink } from '../services/whatsappDelivery.js';
 import {
   deliverWhatsAppOtp,
   isWhatsAppCloudConfigured,
@@ -255,6 +256,7 @@ authRouter.delete('/account', requireAuth, async (req: AuthedRequest, res, next)
     if (!req.authUser) {
       throw new HttpError(401, 'Unauthorized');
     }
+    await deleteDeliveryLink(req.authUser.id);
     await deleteAccount(req.authUser);
     res.json({ ok: true });
   } catch (err) {

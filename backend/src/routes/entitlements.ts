@@ -5,8 +5,10 @@ import type { AuthedRequest } from '../middleware/requireAuth.js';
 import { optionalAuth } from '../middleware/optionalAuth.js';
 import { getAppConfig } from '../services/configStore.js';
 import { resolveEntitlementFlags } from '../services/entitlements.js';
+import { syncIapToUsers } from '../services/iapUserStore.js';
 import { verifySubscription } from '../services/revenueCat.js';
 import { claimTrial, getTrialForDevice } from '../services/trialStore.js';
+import { getUserById } from '../services/userStore.js';
 import type { EntitlementsResponse } from '../types.js';
 
 export const entitlementsRouter = Router();
@@ -36,6 +38,19 @@ entitlementsRouter.get('/', optionalAuth, async (req, res, next) => {
     ]);
 
     const flags = resolveEntitlementFlags(subscription.isPremium, trial, config);
+
+    if (userId) {
+      const sessionUser = await getUserById(userId);
+      if (sessionUser) {
+        await syncIapToUsers({
+          deviceId,
+          sessionUser,
+          subscription,
+        }).catch((err) => {
+          console.warn('[entitlements] IAP user sync failed', err);
+        });
+      }
+    }
 
     const body: EntitlementsResponse = {
       deviceId,

@@ -13,7 +13,7 @@ export type VideoProject = {
   title: string;
   preset: HdPresetChoice;
   durationSec: number;
-  /** Selected WhatsApp Status length cap (30 or 60) */
+  /** WhatsApp Status length cap (90s; older clients may send 30 or 60) */
   statusLengthSec?: StatusLengthSec;
   sources: MediaSource[];
   createdAt: string;
@@ -45,7 +45,7 @@ export type StatusExportOptions = {
   /** Crop to 9:16 for status */
   verticalCrop: boolean;
   preset: HdPresetChoice;
-  /** 30s or 60s status length */
+  /** Status length cap in seconds */
   statusLengthSec: StatusLengthSec;
 };
 

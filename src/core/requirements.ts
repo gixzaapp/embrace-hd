@@ -24,19 +24,21 @@ export const INPUT_REQUIREMENTS = {
 
 export type InputMediaKind = (typeof INPUT_REQUIREMENTS.acceptedKinds)[number];
 
-/** Selectable WhatsApp Status lengths */
-export const STATUS_LENGTH_OPTIONS = [30, 60] as const;
+/** WhatsApp Status maximum length. Older clients may still send 30 or 60. */
+export const STATUS_MAX_SEC = 90;
+export const STATUS_LENGTH_OPTIONS = [30, 60, 90] as const;
 export type StatusLengthSec = (typeof STATUS_LENGTH_OPTIONS)[number];
 
 /** WhatsApp-optimized HD export contract */
 export const OUTPUT_REQUIREMENTS = {
   resolutions: HD_PRESETS,
   allowedPresets: ['720p', '1080p'] as HdPresetKey[],
-  /** User-selectable status lengths */
+  /** Accepted status lengths, including older 30s / 60s clients */
   statusLengthOptions: STATUS_LENGTH_OPTIONS,
-  defaultStatusLengthSec: 30 as StatusLengthSec,
-  /** Absolute hard cap (longest selectable option) */
-  maxDurationSec: 60 as StatusLengthSec,
+  /** Length of each output part; longer videos are split */
+  defaultStatusLengthSec: 60 as StatusLengthSec,
+  /** Absolute hard cap */
+  maxDurationSec: 90 as StatusLengthSec,
   /**
    * Soft ceiling for chat-HD masters (WhatsApp chat media can be ~64–100MB).
    * Status direct posts still re-encode; use HD chat → Forward for best Status.
@@ -117,7 +119,7 @@ export function getCoreRequirementSummaries(
   return [
     'Input: select a video or image',
     `Output: HD ${OUTPUT_REQUIREMENTS.allowedPresets.join(' / ')} · WhatsApp-ready`,
-    `Status length: ${statusLengthSec}s (choose ${STATUS_LENGTH_OPTIONS.join(' or ')}s)`,
+    `Status length: up to ${OUTPUT_REQUIREMENTS.maxDurationSec}s`,
     `≤ ~${OUTPUT_REQUIREMENTS.maxFileSizeMb}MB`,
     'No quality loss: remux when possible, single high-quality encode otherwise',
     'Fast on-device processing',

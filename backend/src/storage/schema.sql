@@ -7,11 +7,25 @@ CREATE TABLE IF NOT EXISTS users (
   name          TEXT,
   device_ids    JSONB NOT NULL DEFAULT '[]'::jsonb,
   last_inbound_whatsapp_at TIMESTAMPTZ,
+  iap_is_premium BOOLEAN NOT NULL DEFAULT FALSE,
+  iap_plan      TEXT,
+  iap_product_id TEXT,
+  iap_expires_at TIMESTAMPTZ,
+  iap_will_renew BOOLEAN NOT NULL DEFAULT FALSE,
+  iap_app_user_id TEXT,
+  iap_updated_at TIMESTAMPTZ,
   created_at    TIMESTAMPTZ NOT NULL,
   updated_at    TIMESTAMPTZ NOT NULL
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_inbound_whatsapp_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS iap_is_premium BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS iap_plan TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS iap_product_id TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS iap_expires_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS iap_will_renew BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS iap_app_user_id TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS iap_updated_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS otps (
   phone_lookup  TEXT PRIMARY KEY,

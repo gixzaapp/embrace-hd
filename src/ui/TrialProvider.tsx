@@ -18,6 +18,7 @@ import {
   fetchEntitlementsRemote,
   isBackendEnabled,
 } from '../services/backendEntitlements';
+import { fetchDeliveryStatus } from '../services/whatsappDelivery';
 import { useAuth } from './AuthProvider';
 
 type TrialContextValue = {
@@ -45,7 +46,10 @@ type TrialContextValue = {
   countdownLabel: string | null;
   /** True when last refresh used the Node backend */
   serverVerified: boolean;
+  /** Premium converts left today. Null until known, or when the user is not premium. */
+  convertsRemaining: number | null;
   refresh: () => Promise<void>;
+  refreshConvertsRemaining: () => Promise<void>;
 };
 
 const TrialContext = createContext<TrialContextValue | null>(null);
@@ -67,8 +71,23 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [showLogout, setShowLogout] = useState(false);
   const [showUnlockPremium, setShowUnlockPremium] = useState(false);
   const [serverVerified, setServerVerified] = useState(false);
+  const [convertsRemaining, setConvertsRemaining] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const refreshConvertsRemaining = useCallback(async () => {
+    if (!token || !isBackendEnabled()) {
+      setConvertsRemaining(null);
+      return;
+    }
+    const status = await fetchDeliveryStatus(token);
+    if (!status) return;
+    if (status.premium && status.remaining != null) {
+      setConvertsRemaining(status.remaining);
+      return;
+    }
+    if (!status.premium) setConvertsRemaining(null);
+  }, [token]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -127,6 +146,8 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           console.warn('[TrialProvider] Backend entitlements failed; using local', apiErr);
         }
       }
+
+      await refreshConvertsRemaining();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load entitlement status');
       setStatus(idleTrial);
@@ -134,10 +155,11 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       setServerFlags(null);
       setShowLogout(false);
       setShowUnlockPremium(false);
+      setConvertsRemaining(null);
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, refreshConvertsRemaining]);
 
   useEffect(() => {
     void refresh();
@@ -175,7 +197,9 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       showUnlockPremium: showPremiumUi,
       countdownLabel,
       serverVerified,
+      convertsRemaining: flags.isPremiumUser ? convertsRemaining : null,
       refresh,
+      refreshConvertsRemaining,
     };
   }, [
     status,
@@ -183,10 +207,12 @@ export const TrialProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     loading,
     error,
     refresh,
+    refreshConvertsRemaining,
     serverFlags,
     serverVerified,
     showLogout,
     showUnlockPremium,
+    convertsRemaining,
   ]);
 
   return <TrialContext.Provider value={value}>{children}</TrialContext.Provider>;

@@ -4,7 +4,6 @@
   z-index: 40;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   width: 100%;
   min-height: 64px;
   height: auto;
@@ -23,12 +22,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   height: 64px;
 }
 
 .app-header-hd {
   color: var(--eh-primary);
   font-size: 28px;
+  flex-shrink: 0;
 }
 
 .app-header-title {
@@ -39,4 +40,5 @@
   line-height: 36px;
   letter-spacing: -0.02em;
   color: var(--eh-primary);
+  white-space: nowrap;
 }

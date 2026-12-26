@@ -1,5 +1,6 @@
 import { IonButton, IonModal } from '@ionic/react';
 import { WHATS_NEW_KEYS } from '../i18n/messages';
+import { highlightWhatsApp } from './highlightWhatsApp';
 import { useLanguage } from './LanguageProvider';
 import './WhatsNewModal.css';
 
@@ -47,7 +48,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
         <ul className="whats-new-list">
           {WHATS_NEW_KEYS.map((key) => (
             <li key={key} className="whats-new-item">
-              {t(key)}
+              {highlightWhatsApp(t(key))}
             </li>
           ))}
         </ul>

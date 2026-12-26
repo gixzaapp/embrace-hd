@@ -22,6 +22,9 @@ export type RemoteAppConfig = {
   };
   minAppVersion: string;
   updatedAt: string;
+  exportEnabled?: boolean;
+  /** Free converts per UTC day. 0 = unlimited. Missing on older servers. */
+  exportFreeDailyLimit?: number;
 };
 
 export type BackendSubscriptionVerify = SubscriptionStatus & {
@@ -54,6 +57,33 @@ export async function verifySubscriptionRemote(
     method: 'POST',
     body: JSON.stringify({ appUserId }),
   });
+}
+
+export async function recordSubscriptionRemote(
+  deviceId: string,
+  authToken: string,
+  options?: { requirePremium?: boolean }
+): Promise<BackendSubscriptionVerify> {
+  const requirePremium = options?.requirePremium !== false;
+  const attempt = () =>
+    apiFetch<{ ok: boolean; subscription: BackendSubscriptionVerify }>(
+      '/v1/subscription/record',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ deviceId, requirePremium }),
+      }
+    );
+
+  try {
+    const result = await attempt();
+    return result.subscription;
+  } catch (err) {
+    if (!requirePremium) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    const result = await attempt();
+    return result.subscription;
+  }
 }
 
 export async function claimTrialRemote(deviceId: string): Promise<TrialStatus> {

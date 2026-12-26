@@ -128,10 +128,10 @@ export const env = {
    */
   convertPreviewOverride: parseOptionalBool(process.env.CONVERT_PREVIEW),
   /**
-   * Send converted videos via WhatsApp Cloud API.
-   * Default off — in-app preview/download only. Set EXPORT_WHATSAPP_DELIVERY=true to re-enable.
+   * Send Premium users' videos via WhatsApp Cloud API (free users never).
+   * Default on. Set EXPORT_WHATSAPP_DELIVERY=false to stop all video sends.
    */
-  exportWhatsAppDelivery: parseOptionalBool(process.env.EXPORT_WHATSAPP_DELIVERY) === true,
+  exportWhatsAppDelivery: parseOptionalBool(process.env.EXPORT_WHATSAPP_DELIVERY) !== false,
   /**
    * Allow POST /v1/auth/guest (device-bound session, no WhatsApp OTP).
    * Default on. Set AUTH_ALLOW_GUEST=false when restoring OTP-only auth.

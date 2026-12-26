@@ -22,8 +22,11 @@ ENV PORT=8787
 ENV DATA_DIR=/data
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates \
+  && apt-get install -y --no-install-recommends ca-certificates fonts-dejavu-core ffmpeg \
   && rm -rf /var/lib/apt/lists/*
+
+# ffmpeg-static has no drawtext on Linux; captions use the system ffmpeg.
+ENV TEXT_FFMPEG_PATH=/usr/bin/ffmpeg
 
 COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules

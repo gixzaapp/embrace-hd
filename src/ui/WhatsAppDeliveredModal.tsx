@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { IonButton, IonModal, IonSpinner } from '@ionic/react';
 import { galleryDisplaySrc } from '../services/galleryLibrary';
+import { useLanguage } from './LanguageProvider';
 import './WhatsAppDeliveredModal.css';
 
 export type WhatsAppDeliveredModalProps = {
@@ -23,6 +24,7 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
   onSave,
   onDismiss,
 }) => {
+  const { t } = useLanguage();
   const [part, setPart] = useState(0);
   const [sharing, setSharing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -68,9 +70,9 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
         aria-modal="true"
         aria-labelledby="wa-delivered-title"
       >
-        <p className="wa-delivered-eyebrow">{hasPreview ? 'Ready' : 'Done'}</p>
+        <p className="wa-delivered-eyebrow">{hasPreview ? t('delivered.ready') : t('delivered.done')}</p>
         <h2 id="wa-delivered-title" className="wa-delivered-title">
-          {hasPreview ? 'Your HD video is ready' : 'Conversion finished'}
+          {hasPreview ? t('delivered.title') : t('delivered.finished')}
         </h2>
         {hasPreview ? (
           <>
@@ -89,10 +91,10 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
                   disabled={part === 0 || busy}
                   onClick={() => setPart((n) => Math.max(0, n - 1))}
                 >
-                  Previous
+                  {t('delivered.previous')}
                 </IonButton>
                 <span>
-                  Part {part + 1} of {previewUris.length}
+                  {t('delivered.part', { part: part + 1, total: previewUris.length })}
                 </span>
                 <IonButton
                   fill="clear"
@@ -100,13 +102,12 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
                   disabled={part >= previewUris.length - 1 || busy}
                   onClick={() => setPart((n) => Math.min(previewUris.length - 1, n + 1))}
                 >
-                  Next
+                  {t('delivered.next')}
                 </IonButton>
               </div>
             ) : null}
             <p className="wa-delivered-body">
-              Your HD video is ready in the app. Share it anywhere, or Save a copy
-              to your Gallery.
+              {t('delivered.body')}
             </p>
             <IonButton
               expand="block"
@@ -114,7 +115,7 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
               disabled={busy || !onShare}
               onClick={() => void onShareClick()}
             >
-              {sharing ? <IonSpinner name="crescent" /> : 'Share'}
+              {sharing ? <IonSpinner name="crescent" /> : t('delivered.share')}
             </IonButton>
             <IonButton
               expand="block"
@@ -123,13 +124,13 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
               disabled={busy || !onSave}
               onClick={() => void onSaveClick()}
             >
-              {saving ? <IonSpinner name="crescent" /> : 'Save'}
+              {saving ? <IonSpinner name="crescent" /> : t('delivered.save')}
             </IonButton>
           </>
         ) : (
           <>
             <p className="wa-delivered-body">
-              Conversion finished, but no preview file is available in the app.
+              {t('delivered.noPreview')}
             </p>
             <IonButton
               expand="block"
@@ -137,7 +138,7 @@ export const WhatsAppDeliveredModal: React.FC<WhatsAppDeliveredModalProps> = ({
               disabled={busy}
               onClick={onDismiss}
             >
-              Done
+              {t('delivered.done')}
             </IonButton>
           </>
         )}

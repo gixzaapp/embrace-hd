@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { useHistory } from 'react-router-dom';
 import {
   IonContent,
   IonPage,
   IonToast,
   useIonViewWillEnter,
 } from '@ionic/react';
-import { type MediaSource, type StatusLengthSec } from '../core';
+import { OUTPUT_REQUIREMENTS, type MediaSource } from '../core';
 import {
   adsManager,
   clearEmbraceHdMediaCache,
@@ -14,6 +15,7 @@ import {
   getWorkingMedia,
   hasMeaningfulEditRecipe,
   isBackendEnabled,
+  openBusinessWhatsAppChat,
   pickStatusMedia,
   shareMedia,
   videoGeneratorService,
@@ -21,20 +23,21 @@ import {
   type EncodeQualityChoice,
   DEFAULT_ENCODE_QUALITY,
 } from '../services';
-import { getPreferredStatusLength, setPreferredStatusLength } from '../services/statusLengthPreference';
 import { saveVideoToDevice } from '../services/saveVideoToDevice';
 import { probeVideoDurationSec } from '../services/videoDuration';
+import { fetchDeliveryStatus } from '../services/whatsappDelivery';
 import {
   AppHeader,
   ConvertButton,
   ConvertProgressModal,
   QualityDecisionModal,
-  StatusLengthPicker,
   UploadDropZone,
   useAuth,
   useMediaSession,
+  useLanguage,
   useTrial,
   VideoTimelineThumbnails,
+  WhatsAppActivateModal,
   WhatsAppDeliveredModal,
   type ConvertPhaseProgress,
 } from '../ui';
@@ -47,15 +50,26 @@ function isAbortError(err: unknown): boolean {
   );
 }
 
+const STATUS_MAX_SEC = OUTPUT_REQUIREMENTS.maxDurationSec;
+const STATUS_PART_SEC = OUTPUT_REQUIREMENTS.defaultStatusLengthSec;
+function trimmedDurationSec(
+  sourceDurationSec: number,
+  trim?: { startSec: number; endSec: number }
+): number {
+  if (!trim) return sourceDurationSec;
+  return Math.max(0, trim.endSec - trim.startSec);
+}
+
 const Home: React.FC = () => {
+  const history = useHistory();
   const {
     canExportHd,
-    canUse60sStatus,
     shouldShowAds,
-    isTrialExpired,
     loading: trialLoading,
+    refreshConvertsRemaining,
   } = useTrial();
   const { token, isAuthenticated } = useAuth();
+  const { t } = useLanguage();
   const {
     selectedMedia,
     videoDurationSec,
@@ -63,9 +77,6 @@ const Home: React.FC = () => {
     clearSelectedMedia,
   } = useMediaSession();
 
-  const [statusLengthSec, setStatusLengthSec] = useState<StatusLengthSec>(
-    getPreferredStatusLength
-  );
   const [busy, setBusy] = useState(false);
   const [pickingMedia, setPickingMedia] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
@@ -85,6 +96,15 @@ const Home: React.FC = () => {
   const convertAnchorRef = useRef<HTMLDivElement>(null);
   const [deliveredOpen, setDeliveredOpen] = useState(false);
   const [previewUris, setPreviewUris] = useState<string[]>([]);
+  const savedUrisRef = useRef(new Set<string>());
+  // Premium: the message to send before converting, when WhatsApp isn't ready.
+  const [waLink, setWaLink] = useState<{ phone: string; message: string } | null>(
+    null
+  );
+  const [checkingDelivery, setCheckingDelivery] = useState(false);
+  const expectWhatsAppRef = useRef(false);
+  // The Edit tab changes the trim outside React state; bump to re-read it.
+  const [, setRecipeRevision] = useState(0);
   const [convertError, setConvertError] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     open: boolean;
@@ -149,14 +169,16 @@ const Home: React.FC = () => {
         }
       }
       setSelectedMedia(media, durationSec);
-      if (toastMessage) {
+      if (durationSec > STATUS_MAX_SEC + 0.05) {
+        setToast({ open: true, message: t('home.trimToast'), duration: 6000 });
+      } else if (toastMessage) {
         setToast({ open: true, message: toastMessage });
       } else {
         setToast({
           open: true,
           message: durationSec
-            ? `Selected · ${Math.round(durationSec)}s · open Edit to crop, trim, or sound`
-            : `Selected: ${media.name ?? media.kind ?? 'media'}`,
+            ? t('home.selectedDuration', { sec: Math.round(durationSec) })
+            : t('home.selectedName', { name: media.name ?? media.kind ?? 'media' }),
         });
       }
     })();
@@ -167,11 +189,15 @@ const Home: React.FC = () => {
 
   // Library → Home handoff within the same app session
   useIonViewWillEnter(() => {
+    setRecipeRevision((n) => n + 1);
+    void refreshConvertsRemaining();
     const working = getWorkingMedia();
     if (working?.uri && working.kind !== 'image' && selectedUriRef.current !== working.uri) {
       applyMedia(
         working,
-        `Ready · tap Convert${working.name ? ` · ${working.name}` : ''}`
+        t('home.readyConvert', {
+          name: working.name ? ` · ${working.name}` : '',
+        })
       );
       return;
     }
@@ -181,14 +207,26 @@ const Home: React.FC = () => {
     }
   });
 
-  useEffect(() => {
-    if (canUse60sStatus) return;
-    if (statusLengthSec === 30) return;
-    setStatusLengthSec(30);
-    setPreferredStatusLength(30);
-  }, [canUse60sStatus, statusLengthSec]);
-
   const controlsDisabled = busy || pickingMedia || trialLoading;
+
+  const clipNeedsTrim = (): boolean => {
+    if (!selectedMedia || selectedMedia.kind === 'image') return false;
+    const recipe = getSessionEditRecipe();
+    const lengthSec = trimmedDurationSec(videoDurationSec, recipe?.trim);
+    return lengthSec > STATUS_MAX_SEC + 0.05;
+  };
+
+  const askToTrim = () => {
+    setToast({ open: true, message: t('home.trimToast'), duration: 6000 });
+    history.push('/edit');
+  };
+
+  const needsTrim = clipNeedsTrim();
+  const sessionTrim =
+    selectedMedia && selectedMedia.kind !== 'image'
+      ? getSessionEditRecipe()?.trim
+      : undefined;
+  const outputDurationSec = trimmedDurationSec(videoDurationSec, sessionTrim);
 
   const onPickMedia = async () => {
     setPickingMedia(true);
@@ -196,7 +234,7 @@ const Home: React.FC = () => {
       const media = await pickStatusMedia();
       applyMedia(media);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not pick media';
+      const message = err instanceof Error ? err.message : t('home.pickFailed');
       if (!/cancel|dismiss|No media selected/i.test(message)) {
         setToast({ open: true, message });
       }
@@ -233,7 +271,7 @@ const Home: React.FC = () => {
     if (!selectedMedia?.uri) {
       setToast({
         open: true,
-        message: 'Select a video first, then tap Convert to HD',
+        message: t('home.selectFirst'),
       });
       return;
     }
@@ -241,7 +279,7 @@ const Home: React.FC = () => {
     if (isBackendEnabled() && (!isAuthenticated || !token)) {
       setToast({
         open: true,
-        message: 'Could not start a session — check your connection and try again.',
+        message: t('home.sessionFailed'),
       });
       return;
     }
@@ -251,14 +289,59 @@ const Home: React.FC = () => {
     if (selectedMedia.kind !== 'image' && recipePreview === null) {
       setToast({
         open: true,
-        message: 'Pick a music file in Sound on the Edit tab, or turn Mute off',
+        message: t('home.needMusic'),
       });
       return;
+    }
+
+    if (clipNeedsTrim()) {
+      askToTrim();
+      return;
+    }
+
+    expectWhatsAppRef.current = false;
+    if (isBackendEnabled() && token) {
+      setCheckingDelivery(true);
+      const status = await fetchDeliveryStatus(token);
+      setCheckingDelivery(false);
+      if (status?.remaining === 0) {
+        setToast({
+          open: true,
+          message: t('wa.limit', { limit: status.limit ?? 0 }),
+          duration: 8000,
+        });
+        return;
+      }
+      const wa = status?.whatsapp;
+      expectWhatsAppRef.current = Boolean(wa?.required);
+      if (wa?.required && !wa.ready && wa.businessPhoneE164 && wa.message) {
+        setWaLink({ phone: wa.businessPhoneE164, message: wa.message });
+        return;
+      }
     }
 
     setEncodeQuality(DEFAULT_ENCODE_QUALITY);
     setQualityOpen(true);
   };
+
+  // While the link screen is up, wait for the server to see the user's message.
+  useEffect(() => {
+    if (!waLink || !token) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      void fetchDeliveryStatus(token).then((status) => {
+        if (cancelled || !status?.whatsapp.ready) return;
+        cancelled = true;
+        setWaLink(null);
+        setEncodeQuality(DEFAULT_ENCODE_QUALITY);
+        setQualityOpen(true);
+      });
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [waLink, token]);
 
   const onProceedConvert = async (quality: EncodeQualityChoice) => {
     if (!selectedMedia?.uri) {
@@ -266,9 +349,11 @@ const Home: React.FC = () => {
       return;
     }
 
-    const exportLengthSec: StatusLengthSec = canUse60sStatus
-      ? statusLengthSec
-      : 30;
+    if (clipNeedsTrim()) {
+      setQualityOpen(false);
+      askToTrim();
+      return;
+    }
 
     setEncodeQuality(quality);
     setQualityOpen(false);
@@ -278,7 +363,7 @@ const Home: React.FC = () => {
     if (selectedMedia.kind !== 'image' && recipeRaw === null) {
       setToast({
         open: true,
-        message: 'Pick a music file in Sound on the Edit tab, or turn Mute off',
+        message: t('home.needMusic'),
       });
       return;
     }
@@ -287,8 +372,7 @@ const Home: React.FC = () => {
     if (hasMeaningfulEditRecipe(editRecipe) && !isBackendEnabled()) {
       setToast({
         open: true,
-        message:
-          'Edit settings need online Convert — connect the API or remove edits',
+        message: t('home.needOnline'),
       });
       return;
     }
@@ -309,7 +393,7 @@ const Home: React.FC = () => {
     try {
       const exported = await videoGeneratorService.generate({
         source: selectedMedia,
-        statusLengthSec: exportLengthSec,
+        statusLengthSec: STATUS_PART_SEC,
         canExportHd,
         authToken: token ?? undefined,
         x264Preset: quality,
@@ -342,41 +426,56 @@ const Home: React.FC = () => {
         },
       });
 
-      if (!exported.previewUris?.length) {
+      const sentToWhatsApp = exported.deliveredVia === 'whatsapp';
+      const resultUris = exported.previewUris ?? [];
+      if (!resultUris.length && !sentToWhatsApp) {
         throw new Error(
-          'Convert finished but the HD file was not returned to the app. Deploy the API update (WhatsApp delivery off + preview), then try again.'
+          t('home.previewMissing')
         );
       }
 
       setConvertPhases({ upload: 1, convert: 1, send: 1 });
       setConvertActivePhase('send');
 
-      const keepIds = exported.previewIds?.length
-        ? exported.previewIds
-        : exported.galleryItem?.id;
-      void clearGalleryLibrary(keepIds).catch((err) => {
-        console.warn('[Home] clear Library gallery failed', err);
-      });
+      if (resultUris.length) {
+        const keepIds = exported.previewIds?.length
+          ? exported.previewIds
+          : exported.galleryItem?.id;
+        void clearGalleryLibrary(keepIds).catch((err) => {
+          console.warn('[Home] clear Library gallery failed', err);
+        });
+      }
 
       // Close status modal only after the file is saved locally, then show result.
       setConvertOpen(false);
       setBusy(false);
 
-      setPreviewUris(exported.previewUris);
-      setDeliveredOpen(true);
+      if (resultUris.length) {
+        savedUrisRef.current = new Set();
+        setPreviewUris(resultUris);
+        setDeliveredOpen(true);
+      }
+      const whatsAppFailed = expectWhatsAppRef.current && !sentToWhatsApp;
       setToast({
         open: true,
-        message: 'HD ready — play or save in the app',
+        message: sentToWhatsApp
+          ? t('wa.sent')
+          : whatsAppFailed
+            ? t('wa.failed')
+            : t('home.readyToast'),
+        duration: whatsAppFailed ? 12000 : undefined,
       });
       resetHomeWorkspace();
+      void refreshConvertsRemaining();
     } catch (err) {
+      void refreshConvertsRemaining();
       if (isAbortError(err)) {
         setConvertOpen(false);
         setBusy(false);
-        setToast({ open: true, message: 'Convert cancelled' });
+        setToast({ open: true, message: t('home.cancelled') });
       } else {
         const message =
-          err instanceof Error ? err.message : 'Could not prepare video';
+          err instanceof Error ? err.message : t('home.prepareFailed');
         // Keep modal + long toast so a late ad dismiss cannot hide the failure.
         setConvertError(message);
         setBusy(false);
@@ -387,7 +486,7 @@ const Home: React.FC = () => {
     }
   };
 
-  const convertLabel = `Convert to HD · ${statusLengthSec}s`;
+  const convertLabel = t('home.convert');
 
   return (
     <IonPage>
@@ -399,40 +498,24 @@ const Home: React.FC = () => {
         <AppHeader />
 
         <div className="home-body">
-          {isTrialExpired && !canUse60sStatus ? (
-            <p className="home-lock-note" role="status">
-              Free with ads — longer videos split into 30-second Status parts (e.g. 60s → 2 parts).
-            </p>
-          ) : null}
-
           <UploadDropZone
             selectedName={selectedMedia?.name ?? null}
             disabled={controlsDisabled}
             onClick={onPickMedia}
           />
 
-          <StatusLengthPicker
-            value={statusLengthSec}
-            onChange={(next) => {
-              setStatusLengthSec(next);
-              setPreferredStatusLength(next);
-            }}
-            restrictedLengths={canUse60sStatus ? [] : [60]}
-            onRestrictedSelect={() => {
-              setToast({
-                open: true,
-                message:
-                  '60-second Status is not available on the free plan. Longer videos are split into 30-second parts.',
-              });
-            }}
-            disabled={controlsDisabled}
-          />
+          {needsTrim ? (
+            <p className="home-lock-note" role="status">
+              {t('home.trimNeeded')}
+            </p>
+          ) : null}
 
-          {selectedMedia?.uri && selectedMedia.kind !== 'image' ? (
+          {selectedMedia?.uri && selectedMedia.kind !== 'image' && !needsTrim ? (
             <VideoTimelineThumbnails
               uri={selectedMedia.uri}
-              durationSec={videoDurationSec}
-              chunkSec={statusLengthSec}
+              durationSec={outputDurationSec}
+              chunkSec={STATUS_PART_SEC}
+              startOffsetSec={sessionTrim?.startSec ?? 0}
             />
           ) : null}
 
@@ -440,7 +523,9 @@ const Home: React.FC = () => {
             <ConvertButton
               label={convertLabel}
               busy={busy}
-              disabled={controlsDisabled || !selectedMedia}
+              disabled={
+                controlsDisabled || checkingDelivery || !selectedMedia || needsTrim
+              }
               onClick={onCreateStatus}
             />
           </div>
@@ -448,12 +533,24 @@ const Home: React.FC = () => {
 
         <QualityDecisionModal
           open={qualityOpen}
-          videoDurationSec={videoDurationSec}
-          statusLengthSec={statusLengthSec}
+          videoDurationSec={outputDurationSec}
+          statusLengthSec={STATUS_PART_SEC}
           value={encodeQuality}
           onChange={setEncodeQuality}
           onProceed={onProceedConvert}
           onCancel={onCancelQuality}
+        />
+
+        <WhatsAppActivateModal
+          open={Boolean(waLink)}
+          onActivate={() => {
+            if (!waLink) return;
+            void openBusinessWhatsAppChat({
+              businessPhoneE164: waLink.phone,
+              text: waLink.message,
+            }).catch((err) => console.warn('[Home] open WhatsApp failed', err));
+          }}
+          onDismiss={() => setWaLink(null)}
         />
 
         <ConvertProgressModal
@@ -473,11 +570,11 @@ const Home: React.FC = () => {
               await shareMedia({
                 title: 'HD Status',
                 files: [uri],
-                dialogTitle: 'Share video',
+                dialogTitle: t('home.shareTitle'),
               });
             } catch (err) {
               console.warn('[Home] share preview failed', err);
-              setToast({ open: true, message: 'Could not open Share' });
+              setToast({ open: true, message: t('home.shareFailed') });
             }
           }}
           onSave={async (uri) => {
@@ -485,17 +582,20 @@ const Home: React.FC = () => {
               await saveVideoToDevice(uri);
               setToast({
                 open: true,
-                message: 'Saved to Gallery (Embrace HD)',
+                message: t('home.saved'),
               });
             } catch (err) {
               console.warn('[Home] save to device failed', err);
               setToast({
                 open: true,
                 message:
-                  err instanceof Error ? err.message : 'Could not save video',
+                  err instanceof Error ? err.message : t('home.saveFailed'),
               });
               return;
             }
+            // With two parts, stay open until both are saved.
+            savedUrisRef.current.add(uri);
+            if (previewUris.some((u) => !savedUrisRef.current.has(u))) return;
             // Close result + convert job modal (stuck under result previously).
             setDeliveredOpen(false);
             setPreviewUris([]);

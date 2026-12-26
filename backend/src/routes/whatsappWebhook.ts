@@ -16,9 +16,11 @@ import {
   formatOtpLoginMessage,
   isEnrollMeMessage,
   isLoginMeMessage,
+  markWhatsAppRead,
   redactPhone,
   sendWhatsAppText,
 } from '../services/whatsappOtp.js';
+import { claimLinkCode, touchLinkedNumber } from '../services/whatsappDelivery.js';
 
 export const whatsappWebhookRouter = Router();
 
@@ -140,6 +142,16 @@ async function handleInboundMessage(
     console.warn('[WhatsApp webhook] invalid from', message.from);
     return;
   }
+
+  // Premium delivery: a link code binds this number to the app user.
+  // No reply message (it would be billed); blue ticks show it arrived.
+  const linkText = message.type === 'text' ? message.text?.body ?? '' : '';
+  if (await claimLinkCode(linkText, phoneE164)) {
+    console.info(`[WhatsApp webhook] delivery number linked ${redactPhone(phoneE164)}`);
+    if (message.id) await markWhatsAppRead(message.id);
+    return;
+  }
+  await touchLinkedNumber(phoneE164);
 
   // Any inbound message type refreshes the 24h window for known users.
   const touched = await touchLastInboundWhatsApp(phoneE164);

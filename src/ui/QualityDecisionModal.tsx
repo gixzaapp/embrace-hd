@@ -3,9 +3,9 @@ import {
   DEFAULT_ENCODE_QUALITY,
   ENCODE_QUALITY_OPTIONS,
   estimateConversionTimeSec,
-  formatConversionTime,
   type EncodeQualityChoice,
 } from '../services/encodeQuality';
+import { useLanguage } from './LanguageProvider';
 import './QualityDecisionModal.css';
 
 export type QualityDecisionModalProps = {
@@ -30,7 +30,21 @@ export const QualityDecisionModal: React.FC<QualityDecisionModalProps> = ({
   onProceed,
   onCancel,
 }) => {
+  const { t } = useLanguage();
   const selected = value || DEFAULT_ENCODE_QUALITY;
+  const qualityCopy = {
+    veryfast: { title: t('quality.fast'), subtitle: t('quality.fastSub') },
+    fast: { title: t('quality.optimal'), subtitle: t('quality.optimalSub') },
+    slow: { title: t('quality.slow'), subtitle: t('quality.slowSub') },
+  } as const;
+
+  const formatTime = (sec: number) => {
+    if (sec < 60) return t('quality.aboutSec', { sec });
+    const minutes = Math.max(1, Math.round(sec / 60));
+    return minutes === 1
+      ? t('quality.aboutOneMin')
+      : t('quality.aboutMin', { min: minutes });
+  };
 
   return (
     <IonModal
@@ -42,11 +56,11 @@ export const QualityDecisionModal: React.FC<QualityDecisionModalProps> = ({
         className="quality-decision-card"
         role="dialog"
         aria-modal="true"
-        aria-label="Choose conversion quality"
+        aria-label={t('quality.aria')}
       >
-        <p className="quality-decision-title">Choose quality</p>
+        <p className="quality-decision-title">{t('quality.title')}</p>
         <p className="quality-decision-hint">
-          Higher quality takes longer to convert.
+          {t('quality.hint')}
         </p>
 
         <IonRadioGroup
@@ -72,10 +86,10 @@ export const QualityDecisionModal: React.FC<QualityDecisionModalProps> = ({
                   <IonRadio value={opt.id} mode="md" />
                   <div className="quality-option-copy">
                     <span className="quality-option-title">
-                      {opt.title} — {opt.subtitle}
+                      {qualityCopy[opt.id].title} — {qualityCopy[opt.id].subtitle}
                     </span>
                     <span className="quality-option-time">
-                      Conversion time: {formatConversionTime(est)}
+                      {t('quality.time', { time: formatTime(est) })}
                     </span>
                   </div>
                 </div>
@@ -89,7 +103,7 @@ export const QualityDecisionModal: React.FC<QualityDecisionModalProps> = ({
           className="quality-decision-proceed"
           onClick={() => onProceed(selected)}
         >
-          Proceed
+          {t('quality.proceed')}
         </IonButton>
         <IonButton
           expand="block"
@@ -98,7 +112,7 @@ export const QualityDecisionModal: React.FC<QualityDecisionModalProps> = ({
           className="quality-decision-cancel"
           onClick={onCancel}
         >
-          Cancel
+          {t('quality.cancel')}
         </IonButton>
       </div>
     </IonModal>

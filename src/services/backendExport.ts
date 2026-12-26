@@ -182,8 +182,9 @@ export async function exportViaBackend(
   const gateway = getUploadGatewayUrl();
   const needsMusicFile =
     activeRecipe?.soundMode === 'file' && !!activeRecipe.musicUri;
-  // Only custom music needs direct multipart; mute/crop/trim use the gateway.
-  const preferGateway = Boolean(gateway) && !needsMusicFile;
+  const needsLogoFile = Boolean(activeRecipe?.logoUri);
+  // Custom music and logo files need direct multipart; the gateway carries video only.
+  const preferGateway = Boolean(gateway) && !needsMusicFile && !needsLogoFile;
 
   const runUpload = (recipe: EditRecipe | undefined) => {
     const req: BackendExportRequest = { ...request, editRecipe: recipe };
@@ -246,19 +247,21 @@ export async function exportViaBackend(
       );
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
-      throw new Error(
-        err instanceof Error
-          ? err.message
-          : 'Could not download the converted video'
-      );
+      // Already on WhatsApp: a failed in-app copy is not a failed convert.
+      if (deliveredVia === 'download') {
+        throw new Error(
+          err instanceof Error
+            ? err.message
+            : 'Could not download the converted video'
+        );
+      }
+      console.warn('[Export] preview download failed after WhatsApp send', err);
     }
   }
   report(request, 'send', 1);
 
-  if (wantPreview && !previewLocalUris?.length) {
-    throw new Error(
-      'Server did not keep the HD file for the app. Deploy the API with WhatsApp video delivery off (EXPORT_WHATSAPP_DELIVERY unset/false).'
-    );
+  if (deliveredVia === 'download' && wantPreview && !previewLocalUris?.length) {
+    throw new Error('Server did not keep the HD file for the app.');
   }
 
   return {
@@ -592,6 +595,12 @@ async function uploadDirect(
     const musicName =
       request.editRecipe.musicName?.replace(/[^\w.\-]+/g, '_') || 'music.mp3';
     form.append('music', musicBlob, musicName);
+  }
+  if (request.editRecipe?.logoUri) {
+    const logoBlob = await uriToBlob(request.editRecipe.logoUri);
+    const logoName =
+      request.editRecipe.logoName?.replace(/[^\w.\-]+/g, '_') || 'logo.png';
+    form.append('logo', logoBlob, logoName);
   }
 
   let tick = 0.3;

@@ -1,3 +1,4 @@
+import { useLanguage } from './LanguageProvider';
 import './UploadDropZone.css';
 
 type UploadDropZoneProps = {
@@ -10,7 +11,9 @@ export const UploadDropZone: React.FC<UploadDropZoneProps> = ({
   selectedName,
   disabled,
   onClick,
-}) => (
+}) => {
+  const { t } = useLanguage();
+  return (
   <button
     type="button"
     className={`upload-zone glass-card${disabled ? ' upload-zone--disabled' : ''}`}
@@ -24,12 +27,10 @@ export const UploadDropZone: React.FC<UploadDropZoneProps> = ({
     </div>
     <div className="upload-zone-copy">
       <h2 className="upload-zone-title">
-        {selectedName ? 'Media selected' : 'Upload Media'}
+        {selectedName ? t('home.mediaSelected') : t('home.upload')}
       </h2>
       <p className="upload-zone-sub">
-        {selectedName
-          ? selectedName
-          : 'Tap to browse video for WhatsApp Status'}
+        {selectedName ? selectedName : t('home.uploadSub')}
       </p>
     </div>
     <div className="upload-zone-chips">
@@ -37,4 +38,5 @@ export const UploadDropZone: React.FC<UploadDropZoneProps> = ({
       <span className="upload-zone-chip font-label-sm">9:16</span>
     </div>
   </button>
-);
+  );
+};

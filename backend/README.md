@@ -47,6 +47,9 @@ Server listens on `http://localhost:8787` by default.
 | `ADS_ENABLED` | Optional AdMob kill switch. When set (`true`/`false`), overrides `app_config.adsEnabled` in the DB. Leave unset to use the DB value only. |
 | `EXPORT_ENABLED` | Accept new HD converts (default on). Set `false` to reject `POST /v1/export` (+ `/remote`) immediately with `EXPORT_DISABLED_MESSAGE`. |
 | `EXPORT_DISABLED_MESSAGE` | Error text when exports are disabled (shown by old apps). |
+| `EXPORT_FREE_DAILY_LIMIT` | Free converts per UTC day (default `0` = unlimited). |
+| `EXPORT_PREMIUM_DAILY_LIMIT` | Premium converts per UTC day (default `4`). |
+| `EXPORT_WHATSAPP_DELIVERY` | Premium-only WhatsApp delivery (default on). `false` stops all video sends. |
 | `STORAGE_DRIVER` | `file` \| `dynamodb` \| `postgres` (use `postgres` on Hetzner) |
 | `PHONE_DATA_KEY` | **Required.** 32-byte hex (64 chars) master key for AES-256-GCM encryption of WhatsApp numbers at rest + HMAC blind index. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Keep secret; rotating without re-encrypt breaks lookups. |
 | `DB_HOST` | Postgres host (`localhost` on host; `host.docker.internal` from Compose) |
@@ -95,7 +98,7 @@ OTP: 6 digits, hashed at rest, ~5 min TTL, max 5 attempts.
 | `GET` | `/v1/whatsapp/conversation-window` | Auth required — whether the user's 24h Cloud API window is open |
 
 ### `GET /v1/config`
-Remote app configuration (edit `data/config.json`).
+Remote app configuration (edit `data/config.json`). Also returns runtime convert flags: `exportEnabled`, and `exportFreeDailyLimit` (`0` = unlimited free converts).
 
 ### `POST /v1/subscription/verify`
 Body: `{ "appUserId": "<id>" }`
@@ -110,7 +113,7 @@ Merged trial + subscription + entitlement flags.
 `multipart/form-data`:
 - `video` — input video file
 - `preset` — `720p` | `1080p` (chat-hd uses the same reference profile for both)
-- `statusLengthSec` — `30` | `60`
+- `statusLengthSec` — `30` | `60` | `90` (all accepted; videos up to 90s are converted, split into 60s parts)
 - `delivery` — `chat-hd` (default) | `status`
 
 Returns **202** immediately: `{ jobId, status, statusPath, … }` while FFmpeg runs in the

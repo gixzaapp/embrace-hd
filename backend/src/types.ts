@@ -90,6 +90,16 @@ export type AuthUser = {
   deviceIds: string[];
   /** Last inbound WhatsApp message from this user (opens Cloud API 24h window). */
   lastInboundWhatsAppAt?: string;
+  /** Last verified IAP / RevenueCat premium flag. */
+  iapIsPremium?: boolean;
+  iapPlan?: SubscriptionPlanId | null;
+  iapProductId?: string | null;
+  /** Null / missing with premium = lifetime or non-expiring. */
+  iapExpiresAt?: string | null;
+  iapWillRenew?: boolean;
+  /** RevenueCat app user id used for this purchase (deviceId today). */
+  iapAppUserId?: string | null;
+  iapUpdatedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };
